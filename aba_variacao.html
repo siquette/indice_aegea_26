@@ -149,9 +149,9 @@ details.card code { font-family: ui-monospace, Consolas, monospace; background: 
       <table class="v-resumo">
         <thead><tr><th>Jeito</th><th>Pergunta que responde</th><th>Neste exemplo</th><th>Recomendação</th></tr></thead>
         <tbody>
-          <tr><td><b>Pontos da escala</b></td><td data-rotulo="Responde">Quanto a nota andou?</td><td class="num" data-rotulo="Neste exemplo" id="v-r1"></td><td data-rotulo="Recomendação"><b>Use.</b> É o número que aparece na tabela do painel.</td></tr>
-          <tr><td><b>p.p. da escala</b></td><td data-rotulo="Responde">Quanto da régua a nota andou?</td><td class="num" data-rotulo="Neste exemplo" id="v-r2"></td><td data-rotulo="Recomendação"><b>Pode usar</b>, dizendo que é “da escala”, e não de pessoas.</td></tr>
-          <tr><td><b>Variação relativa</b></td><td data-rotulo="Responde">Que tamanho tem a mudança perto da nota antiga?</td><td class="num" data-rotulo="Neste exemplo" id="v-r3"></td><td data-rotulo="Recomendação"><b>Evite</b> em nota de 1 a 5: muda conforme o ponto de partida.</td></tr>
+          <tr><td><b>Pontos da escala</b></td><td data-rotulo="Responde">Quanto a nota andou?</td><td class="num" data-rotulo="Neste exemplo" id="v-r1"></td><td data-rotulo="Recomendação"><b>Use.</b> É como a tabela do painel abre.</td></tr>
+          <tr><td><b>p.p. da escala</b></td><td data-rotulo="Responde">Quanto da régua a nota andou?</td><td class="num" data-rotulo="Neste exemplo" id="v-r2"></td><td data-rotulo="Recomendação"><b>Pode usar</b>, dizendo que é “da escala”, e não de pessoas. Dá pra escolher no painel.</td></tr>
+          <tr><td><b>Variação relativa</b></td><td data-rotulo="Responde">Que tamanho tem a mudança perto da nota antiga?</td><td class="num" data-rotulo="Neste exemplo" id="v-r3"></td><td data-rotulo="Recomendação"><b>Evite</b> em nota de 1 a 5: muda conforme o ponto de partida. No painel dá pra escolher, contando do zero.</td></tr>
         </tbody>
       </table>
     </div>
@@ -325,10 +325,10 @@ document.addEventListener("DOMContentLoaded", () => {
     conta("conta4", [["Contando do 1", semDoUm ? `Aqui não dá: a nota de ${est.de} já é 1, o começo da régua, e não se divide por zero.`
       : `(${B2} − ${A2}) ÷ (${A2} − 1) ${s4} ${r1}`]], inteiras);
     $("conclusao").textContent = semDoUm
-      ? `Contando do zero dá ${r0}; contando do 1 não há resultado. Por isso o painel mostra pontos e p.p. da escala, e não a variação relativa.`
+      ? `Contando do zero dá ${r0}; contando do 1 não há resultado. Por isso o painel abre em pontos da escala; se escolher a relativa na tabela, diga que ela conta a partir do zero.`
       : parado
       ? "Aqui a mudança é quase zero, então os dois percentuais ficam perto de zero. Escolha anos com uma diferença maior pra ver a distância entre eles."
-      : `Mesma mudança de ${d0} ponto e dois percentuais: ${r0} ou ${r1}. Por isso o painel mostra pontos e p.p. da escala, e não a variação relativa.`;
+      : `Mesma mudança de ${d0} ponto e dois percentuais: ${r0} ou ${r1}. Por isso o painel abre em pontos da escala; se escolher a relativa na tabela, diga que ela conta a partir do zero.`;
     $("dizer3").textContent = (parado ? `A nota do ${quem} em ${est.para} é praticamente a mesma de ${est.de}.`
       : `A nota do ${quem} em ${est.para} é ${casas(Math.abs(m.rel0), 1)}% ${subiu ? "maior" : "menor"} que a de ${est.de}, contando a partir do zero.`) + ressalva;
 

@@ -47,6 +47,24 @@ quadro e o CSV também funcionam por grupo.
   bater, ele para.
 - Um `dados.json` antigo, sem as somas, faz o `montar_html.py` parar com aviso.
 
+## "Diferença em": como ver a diferença entre os anos
+
+Seletor acima das duas tabelas (um muda o outro). Muda só as colunas de
+diferença; notas, gráfico e CSV ficam iguais.
+
+| Método | Conta (de `a` para `b`) | Ex.: 3,73 para 3,00 |
+|---|---|---|
+| Ponto da escala (abre assim) | `b - a` | −0,73 |
+| Pontos percentuais | `(b - a) × 25` | −18,3 p.p. |
+| Variação relativa | `(b - a) ÷ a` | −19,6% |
+
+- Cada analista e cliente está acostumado com um método; quem lê escolhe.
+- Ao passar o mouse na célula aparecem os três.
+- Cor e ordenação das colunas de diferença seguem o método escolhido.
+- p.p. é "da escala" (nota 1 = 0%, nota 5 = 100%), não % de pessoas.
+- A relativa conta a partir do zero, numa escala que começa em 1. Ela pode
+  mudar quem caiu mais (a página avisa).
+
 ## Aba "Entenda a variação"
 
 Explica, com desenhos e com os dados do próprio painel, três jeitos de medir
@@ -65,9 +83,8 @@ na aba.
 - **ICCE e ICTE**, confiança na coleta e no tratamento de esgoto, **só em
   2026**. São o IMCE e o IMCT do banco: cada um é a média de 3 frases de
   concordância. A P26/P26.1 de 2022–2025 nunca foi feita na PLENA.
-- **Variação** em pontos da escala (não em ponto percentual): uma coluna por
-  par de anos seguidos e uma pro período todo. Verde quando subiu, laranja
-  quando caiu.
+- **Diferença** entre os anos no método escolhido: uma coluna por par de anos
+  seguidos e uma pro período todo. Verde quando subiu, laranja quando caiu.
 
 Os detalhes e o porquê de cada escolha estão no começo de `calcular.py` e
 nas notas do próprio painel.

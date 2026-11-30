@@ -94,13 +94,22 @@ details summary { cursor: pointer; }
 .mark.juntas { height: 0; border-top: 3px dashed var(--text-primary); border-radius: 0; }
 tbody tr.fixa { cursor: default; }
 td.vazio { text-align: left; white-space: normal; color: var(--text-secondary); font-weight: 400; }
+.dif-linha { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 0 0 10px; }
+.dif-linha .rotulo { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.dif-linha .hint { flex: 1 1 260px; }
+table.larga th, table.larga td { padding-left: 3px; padding-right: 3px; }  /* "−18,3 p.p." é mais largo que "−0,73" */
+#tabela2.larga td.txt { white-space: normal; min-width: 280px; }           /* se faltar espaço, o nome do índice quebra a linha */
+@media (max-width: 480px) {  /* no celular os três botões empilham */
+  .segDif { flex-direction: column; width: 100%; }
+  .segDif button + button { border-left: 0; border-top: 1px solid var(--axis); }
+}
 </style>
 </head>
 <body>
 <div class="viz-root">
 <div class="wrap">
   <h1>Índices da operação PLENA, 2022 a 2026</h1>
-  <p class="sub">Média de cada índice (escala de 1 a 5) nas 34 cidades da PLENA que têm entrevistas nos cinco anos. Variação em pontos da escala: verde subiu, laranja caiu.</p>
+  <p class="sub">Média de cada índice (escala de 1 a 5) nas 34 cidades da PLENA que têm entrevistas nos cinco anos. Diferença entre os anos: verde subiu, laranja caiu. Acima das tabelas dá pra escolher como ver essa diferença.</p>
 
   <div class="abas" role="tablist" aria-label="Partes do painel">
     <button role="tab" id="aba-painel" data-aba="painel" aria-controls="sec-painel" aria-selected="true">Painel</button>
@@ -149,6 +158,13 @@ td.vazio { text-align: left; white-space: normal; color: var(--text-secondary); 
         </div></div>
       <button id="btnCsv">Baixar todos os valores (CSV)</button>
     </div>
+    <div class="dif-linha">
+      <span class="rotulo" id="lblDif1">Diferença em</span>
+      <div class="seg segDif" role="group" aria-labelledby="lblDif1">
+        <button data-dif="pontos" aria-pressed="true">Ponto da escala</button><button data-dif="pp" aria-pressed="false">Pontos percentuais</button><button data-dif="rel" aria-pressed="false">Variação relativa</button>
+      </div>
+      <span class="hint dif-explica" id="difExplica1"></span>
+    </div>
     <div class="tablewrap"><table id="tabela"></table></div>
     <div class="scale" id="escala1"></div>
   </div>
@@ -157,6 +173,13 @@ td.vazio { text-align: left; white-space: normal; color: var(--text-secondary); 
     <div class="row">
       <div><h2>Todos os índices de uma cidade ou grupo</h2><div class="hint" id="subCidade"></div></div>
       <div><label for="selCidade2" class="hint">Mostrar</label><br><select id="selCidade2"></select></div>
+    </div>
+    <div class="dif-linha">
+      <span class="rotulo" id="lblDif2">Diferença em</span>
+      <div class="seg segDif" role="group" aria-labelledby="lblDif2">
+        <button data-dif="pontos" aria-pressed="true">Ponto da escala</button><button data-dif="pp" aria-pressed="false">Pontos percentuais</button><button data-dif="rel" aria-pressed="false">Variação relativa</button>
+      </div>
+      <span class="hint dif-explica" id="difExplica2"></span>
     </div>
     <div class="tablewrap"><table id="tabela2"></table></div>
     <div class="scale" id="escala2"></div>
@@ -320,9 +343,9 @@ details.card code { font-family: ui-monospace, Consolas, monospace; background: 
       <table class="v-resumo">
         <thead><tr><th>Jeito</th><th>Pergunta que responde</th><th>Neste exemplo</th><th>Recomendação</th></tr></thead>
         <tbody>
-          <tr><td><b>Pontos da escala</b></td><td data-rotulo="Responde">Quanto a nota andou?</td><td class="num" data-rotulo="Neste exemplo" id="v-r1"></td><td data-rotulo="Recomendação"><b>Use.</b> É o número que aparece na tabela do painel.</td></tr>
-          <tr><td><b>p.p. da escala</b></td><td data-rotulo="Responde">Quanto da régua a nota andou?</td><td class="num" data-rotulo="Neste exemplo" id="v-r2"></td><td data-rotulo="Recomendação"><b>Pode usar</b>, dizendo que é “da escala”, e não de pessoas.</td></tr>
-          <tr><td><b>Variação relativa</b></td><td data-rotulo="Responde">Que tamanho tem a mudança perto da nota antiga?</td><td class="num" data-rotulo="Neste exemplo" id="v-r3"></td><td data-rotulo="Recomendação"><b>Evite</b> em nota de 1 a 5: muda conforme o ponto de partida.</td></tr>
+          <tr><td><b>Pontos da escala</b></td><td data-rotulo="Responde">Quanto a nota andou?</td><td class="num" data-rotulo="Neste exemplo" id="v-r1"></td><td data-rotulo="Recomendação"><b>Use.</b> É como a tabela do painel abre.</td></tr>
+          <tr><td><b>p.p. da escala</b></td><td data-rotulo="Responde">Quanto da régua a nota andou?</td><td class="num" data-rotulo="Neste exemplo" id="v-r2"></td><td data-rotulo="Recomendação"><b>Pode usar</b>, dizendo que é “da escala”, e não de pessoas. Dá pra escolher no painel.</td></tr>
+          <tr><td><b>Variação relativa</b></td><td data-rotulo="Responde">Que tamanho tem a mudança perto da nota antiga?</td><td class="num" data-rotulo="Neste exemplo" id="v-r3"></td><td data-rotulo="Recomendação"><b>Evite</b> em nota de 1 a 5: muda conforme o ponto de partida. No painel dá pra escolher, contando do zero.</td></tr>
         </tbody>
       </table>
     </div>
@@ -496,10 +519,10 @@ document.addEventListener("DOMContentLoaded", () => {
     conta("conta4", [["Contando do 1", semDoUm ? `Aqui não dá: a nota de ${est.de} já é 1, o começo da régua, e não se divide por zero.`
       : `(${B2} − ${A2}) ÷ (${A2} − 1) ${s4} ${r1}`]], inteiras);
     $("conclusao").textContent = semDoUm
-      ? `Contando do zero dá ${r0}; contando do 1 não há resultado. Por isso o painel mostra pontos e p.p. da escala, e não a variação relativa.`
+      ? `Contando do zero dá ${r0}; contando do 1 não há resultado. Por isso o painel abre em pontos da escala; se escolher a relativa na tabela, diga que ela conta a partir do zero.`
       : parado
       ? "Aqui a mudança é quase zero, então os dois percentuais ficam perto de zero. Escolha anos com uma diferença maior pra ver a distância entre eles."
-      : `Mesma mudança de ${d0} ponto e dois percentuais: ${r0} ou ${r1}. Por isso o painel mostra pontos e p.p. da escala, e não a variação relativa.`;
+      : `Mesma mudança de ${d0} ponto e dois percentuais: ${r0} ou ${r1}. Por isso o painel abre em pontos da escala; se escolher a relativa na tabela, diga que ela conta a partir do zero.`;
     $("dizer3").textContent = (parado ? `A nota do ${quem} em ${est.para} é praticamente a mesma de ${est.de}.`
       : `A nota do ${quem} em ${est.para} é ${casas(Math.abs(m.rel0), 1)}% ${subiu ? "maior" : "menor"} que a de ${est.de}, contando a partir do zero.`) + ressalva;
 
@@ -4424,6 +4447,22 @@ const fmtSinal = v => (v == null ? "—" : Math.abs(v) < 0.005 ? "0,00" : (v > 0
 const fmtInt = v => v.toLocaleString("pt-BR");
 const MIN_N = 30;
 
+// ── como mostrar a diferença entre dois anos (colunas de diferença das duas tabelas). As notas não mudam.
+// a = nota do ano inicial, b = nota do ano final.
+// zero: abaixo disso o número aparece como 0 na tela, e a célula fica sem cor.
+const limpa = x => Math.round(x * 1e8) / 1e8;  // tira a sobra do ponto flutuante (ex.: 3,7499999999…)
+const sinal1 = x => (Math.abs(x) < 0.05 ? "0,0" : (x > 0 ? "+" : "−") + Math.abs(x).toLocaleString("pt-BR", {minimumFractionDigits: 1, maximumFractionDigits: 1}));
+const METODOS = {
+  pontos: {nome: "Ponto da escala", titulo: "variação em pontos da escala", valor: (a, b) => b - a, zero: 0.005,
+    texto: x => fmtSinal(x), explica: "Nota do ano final menos a do ano inicial, na escala de 1 a 5."},
+  // escala 1 = 0% e 5 = 100%, então 1 ponto = 25 p.p.
+  pp: {nome: "Pontos percentuais", titulo: "variação em pontos percentuais", valor: (a, b) => limpa((b - a) * 25), zero: 0.05,
+    texto: x => sinal1(x) + " p.p.", explica: "Quanto andou na escala (nota 1 = 0%, nota 5 = 100%): 1 ponto = 25 p.p. Não é % de pessoas."},
+  rel: {nome: "Variação relativa", titulo: "variação relativa", valor: (a, b) => limpa((b - a) / a * 100), zero: 0.05,
+    texto: x => sinal1(x) + "%", explica: "(Final − inicial) ÷ inicial. Atenção: quem caiu ou subiu mais pode não ser o mesmo que em pontos."},
+};
+const metodo = () => METODOS[estado.dif];
+
 // índice -> cidade -> ano -> {com, sem, n}
 const IDX = {};
 const UF = {};
@@ -4469,7 +4508,7 @@ const plural = n => n === 1 ? "cidade" : "cidades";
 const contagem = g => g.cidades.length < g.naLista ? `${g.cidades.length} de ${g.naLista} cidades` : `${g.cidades.length} ${plural(g.cidades.length)}`;
 const NIVEL_TITULO = {un: "Unidade de negócio", re: "Regional"};
 
-const estado = {indice: "IAG", peso: "com", nivel: "cidade", geo: "uf", ordem: {col: "geo", dir: 1}, ordemGrupo: null, cidade2: TOTAL,
+const estado = {indice: "IAG", peso: "com", dif: "pontos", nivel: "cidade", geo: "uf", ordem: {col: "geo", dir: 1}, ordemGrupo: null, cidade2: TOTAL,
   destaques: {cidade: [null, null, null], un: [null, null, null], re: [null, null, null]},  // quem tem cor no gráfico
   marcados: {un: new Set(), re: new Set()}};
 const emGrupo = () => estado.nivel !== "cidade";
@@ -4507,14 +4546,13 @@ function corEscala(t) {
   return {bg: `rgb(${c.join(",")})`, fg: lum < 0.55 ? "#ffffff" : "#0b0b0b"};
 }
 // variação: verde = subiu, laranja = caiu; mais forte quanto maior a mudança (relativa à maior da tabela)
-// p.p. da escala: 1 = 0%, 5 = 100%, então 1 ponto = 25 p.p. (aparece ao passar o mouse; na célula fica o ponto da escala)
-const fmtPP = v => (v == null ? "—" : fmtSinal(v * 25) + " p.p.");
 function pintaVar(td, vr, maxAbs) {
-  td.textContent = fmtSinal(vr.v) + (vr.pequena ? "*" : "");
+  td.textContent = (vr.v == null ? "—" : metodo().texto(vr.v)) + (vr.pequena ? "*" : "");
   td.className = "var";
   if (vr.v == null) return;
-  td.title = `${fmtSinal(vr.v)} ponto(s) da escala = ${fmtPP(vr.v)} (escala 1 = 0%, 5 = 100%)` + (vr.pequena ? " · base pequena" : "");
-  if (vr.pequena || Math.abs(vr.v) < 0.005) return;  // base pequena: sem cor, pra não chamar atenção pra ruído
+  const tres = Object.values(METODOS).map(m => `${m.nome}: ${m.texto(m.valor(vr.a, vr.b))}`);
+  td.title = [`De ${fmt(vr.a)} para ${fmt(vr.b)}`, ...tres].join("\n") + (vr.pequena ? "\nBase pequena" : "");
+  if (vr.pequena || Math.abs(vr.v) < metodo().zero) return;  // base pequena: sem cor, pra não chamar atenção pra ruído
   const [r, g, b] = hex2rgb(cssVar(vr.v > 0 ? "--sobe" : "--cai"));
   const a = 0.18 + 0.62 * Math.min(1, Math.abs(vr.v) / (maxAbs || 1));
   td.style.background = `rgba(${r},${g},${b},${a.toFixed(2)})`;
@@ -4529,7 +4567,7 @@ function pintaEscala(el, lo, hi) {
   const sv = document.createElement("span"); sv.className = "sw"; sv.style.background = cssVar("--sobe");
   const tv = document.createElement("span"); tv.textContent = "subiu";
   const sl = document.createElement("span"); sl.className = "sw"; sl.style.background = cssVar("--cai");
-  const tl = document.createElement("span"); tl.textContent = "caiu (variação em pontos da escala; em p.p. ao passar o mouse)";
+  const tl = document.createElement("span"); tl.textContent = "caiu (passe o mouse na célula pra ver os três métodos)";
   el.append(t1, bar, t2, nota, sv, tv, sl, tl);
 }
 
@@ -4558,6 +4596,18 @@ for (const [rotulo, itens] of [["Regional", DADOS.grupos.filter(g => g.nivel ===
   selCidade2.add(og);
 }
 selCidade2.onchange = () => { estado.cidade2 = selCidade2.value; tabelaCidade(); };
+
+const botoesDif = [...document.querySelectorAll(".segDif button")];
+for (const b of botoesDif) b.onclick = () => {
+  estado.dif = b.dataset.dif;
+  tabela(); tabelaCidade();
+};
+// marca o botão nos dois seletores, explica o método e aperta as tabelas quando o número é mais largo
+function seletorDif() {
+  for (const b of botoesDif) b.setAttribute("aria-pressed", b.dataset.dif === estado.dif);
+  for (const el of document.querySelectorAll(".dif-explica")) el.textContent = metodo().explica;
+  for (const id of ["tabela", "tabela2"]) document.getElementById(id).classList.toggle("larga", estado.dif !== "pontos");
+}
 
 const botoesGeo = [...document.querySelectorAll("#segGeo button")];
 for (const b of botoesGeo) b.onclick = () => {
@@ -4709,7 +4759,8 @@ function grafico() {
 // ── tabela cidade × ano
 function variacao(ind, cid, anoA, anoB) {
   const a = valor(ind, cid, anoA), b = valor(ind, cid, anoB);
-  return (a.v == null || b.v == null) ? {v: null, pequena: false} : {v: b.v - a.v, pequena: a.n < MIN_N || b.n < MIN_N};
+  return (a.v == null || b.v == null) ? {v: null, pequena: false}
+    : {v: metodo().valor(a.v, b.v), a: a.v, b: b.v, pequena: a.n < MIN_N || b.n < MIN_N};  // v já no método escolhido (cor e ordem)
 }
 function maxAbsVar(inds, cids, ps) {
   let m = 0;
@@ -4725,6 +4776,7 @@ function celula(td, v, n, lo, hi) {
   if (n < MIN_N) { td.classList.add("small"); td.style.opacity = "0.55"; }
 }
 function tabela() {
+  seletorDif();
   const ind = estado.indice, t = document.getElementById("tabela"); t.textContent = "";
   const anos = ANOS_DE[ind], ps = pares(anos), grupo = emGrupo(), j = juntas();
   // a cor das células compara com as cidades; a da variação, com tudo o que existe no mesmo nível
@@ -4738,7 +4790,7 @@ function tabela() {
   const ordem = grupo ? estado.ordemGrupo : estado.ordem;  // por grupo, começa na ordem da lista
   const thead = t.createTHead().insertRow();
   for (const c of cols) {
-    const th = document.createElement("th"); th.textContent = c.t; th.tabIndex = 0; if (c.txt) th.className = "txt"; if (c.var) { th.className = "var"; th.title = "Variação em pontos da escala de 1 a 5. Passe o mouse na célula pra ver em p.p. (1 ponto = 25 p.p.)"; }
+    const th = document.createElement("th"); th.textContent = c.t; th.tabIndex = 0; if (c.txt) th.className = "txt"; if (c.var) { th.className = "var"; th.title = `${metodo().nome}. ${metodo().explica}`; }
     if (ordem?.col === c.k) th.setAttribute("aria-sort", ordem.dir > 0 ? "ascending" : "descending");
     const ordena = () => {
       const nova = {col: c.k, dir: ordem?.col === c.k ? -ordem.dir : (c.txt ? 1 : -1)};
@@ -4785,13 +4837,14 @@ function tabela() {
   }
   if (grupo && !linhas.length) { const td = tb.insertRow().insertCell(); td.colSpan = cols.length; td.className = "vazio"; td.textContent = "Marque uma ou mais opções acima pra comparar com o Total."; }
   const por = {cidade: "cidade", un: "unidade de negócio", re: "regional"}[estado.nivel];
-  document.getElementById("tituloTabela").textContent = `${ind} por ${por} e ano · ${estado.peso === "com" ? "com peso" : "sem peso"}` + (ps.length ? " · variação em pontos da escala" : " · um ano só, sem variação");
+  document.getElementById("tituloTabela").textContent = `${ind} por ${por} e ano · ${estado.peso === "com" ? "com peso" : "sem peso"}` + (ps.length ? ` · ${metodo().titulo}` : " · um ano só, sem variação");
   document.getElementById("dicaTabela").textContent = (grupo ? "Clique numa linha pra dar ou tirar a cor no gráfico." : "Clique numa cidade pra destacar no gráfico.") + " Clique no título de uma coluna pra ordenar.";
   pintaEscala(document.getElementById("escala1"), lo, hi);
 }
 
 // ── tabela uma cidade × todos os índices
 function tabelaCidade() {
+  seletorDif();
   const cid = estado.cidade2, t = document.getElementById("tabela2"); t.textContent = "";
   const vs = []; for (const ind of DADOS.indices) for (const a of ANOS) { const x = valor(ind, cid, a).v; if (x != null) vs.push(x); }
   const lo = Math.min(...vs), hi = Math.max(...vs);
@@ -4811,7 +4864,7 @@ function tabelaCidade() {
     for (const p of ps) pintaVar(tr.insertCell(), variacao(ind, cid, p.a, p.b), maxAbs);
   }
   const g = GRUPO[cid];
-  document.getElementById("subCidade").textContent = `${nomeDe(cid)}${g ? ` (${contagem(g)})` : ""} · ${estado.peso === "com" ? "com peso" : "sem peso"}. A cor compara os índices ${g || cid === TOTAL ? "deste grupo" : "desta cidade"} entre si.`;
+  document.getElementById("subCidade").textContent = `${nomeDe(cid)}${g ? ` (${contagem(g)})` : ""} · ${estado.peso === "com" ? "com peso" : "sem peso"}${estado.dif === "pontos" ? "" : ` · ${metodo().titulo}`}. A cor compara os índices ${g || cid === TOTAL ? "deste grupo" : "desta cidade"} entre si.`;
   pintaEscala(document.getElementById("escala2"), lo, hi);
 }
 
@@ -4852,7 +4905,7 @@ const NOTAS = [
   ["Unidade de negócio e Regional (subtotais): ", "juntam todas as entrevistas das cidades do grupo, com a mesma conta do Total. Não é a média das médias das cidades. Entram só as 34 cidades do painel: “5 de 22” quer dizer que o grupo tem 22 cidades na lista da empresa e 5 delas estão aqui. Ficam de fora, por não terem cidade entre as 34: " + DADOS.gruposFora.join(", ") + ". Sem peso, um subtotal também muda quando muda a quantidade de entrevistas em cada cidade."],
   ["Base pequena (*): ", "menos de 30 respostas naquela cidade (ou grupo) e ano. O valor aparece, mas muda muito com poucas pessoas. No gráfico o ponto fica vazado e na tabela a célula fica mais clara. O n de cada célula aparece ao passar o mouse."],
   ["IACOM em 2025: ", "pela regra do app, quem não teve contato com a comunicação da empresa entra no IACOM com nota 3. A parte das entrevistas que entra assim muda muito de um ano pro outro: " + ANOS.map(a => a + ": " + pctImp(a)).join(", ") + ". Em 2025 a maioria entra como 3, então o IACOM de 2025 fica puxado pra 3. Compare 2025 com os outros anos com cuidado."],
-  ["Variação: ", "diferença entre dois anos em pontos da escala de 1 a 5 (ex.: de 3,65 pra 3,80 = +0,15). Ao passar o mouse aparece também em pontos percentuais da escala (p.p.): convertendo a escala pra 0 a 100% (nota 1 = 0%, 5 = 100%), cada 1 ponto vale 25 p.p. — ex.: −0,40 ponto = −10 p.p. (o p.p. sai da diferença sem arredondar, por isso pode diferir um pouco de multiplicar o número da célula por 25) Atenção: esse % é “quanto da escala”, não % de pessoas (não é top-2 box). Há uma coluna pra cada par de anos seguidos e uma pro período todo. Verde = subiu, laranja = caiu; quanto mais forte a cor, maior a mudança. Com * (e sem cor) quando um dos dois anos tem base pequena. Explicação com desenhos na aba “Entenda a variação”."],
+  ["Diferença entre os anos: ", "o botão “Diferença em”, acima das tabelas, escolhe o que aparece. Ex.: de 3,65 pra 3,80. Ponto da escala (abre assim): +0,15. Pontos percentuais da escala (nota 1 = 0%, nota 5 = 100%, então 1 ponto = 25 p.p.): +0,15 × 25 = +3,75, aparece +3,8 p.p.; não é % de pessoas (não é top-2 box). Variação relativa: +0,15 ÷ 3,65 = +4,1%; ela depende de onde a conta começa (aqui, do zero) e pode pôr as cidades em outra ordem. Ao passar o mouse na célula aparecem os três. As notas, o gráfico e o CSV não mudam. A conta é feita antes de arredondar, por isso pode diferir um pouco da conta feita com os números da tela. Há uma coluna pra cada par de anos seguidos e uma pro período todo. Verde = subiu, laranja = caiu; quanto mais forte a cor, maior a mudança no método escolhido. Com * (e sem cor) quando um dos dois anos tem base pequena. Explicação com desenhos na aba “Entenda a variação”."],
   ["ISDE: ", "P23 do banco (satisfação com o destino do esgoto, de 1 a 5). A coluna de média veio vazia em 2026, mas a resposta existe; em 2026 a média foi montada da resposta (Totalmente insatisfeito = 1 … Totalmente satisfeito = 5). Em 2022 e 2023 o arquivo tem cerca de 1.700 entrevistas (de 93 mil, todas as operações) em que a resposta e a média não batem; usamos a média do banco, como o app."],
   ["ICCE e ICTE: ", "só 2026. A pergunta de confiança na coleta e no tratamento de 2022 a 2025 (P26 e P26.1) nunca foi feita na PLENA, só em PPPs e no Crato, e em 2026 não tem resposta nem no arquivo original. Em 2026 a confiança existe como o indicador IMCE/IMCT do banco: a média de 3 frases de concordância (coleta: a coleta funciona na minha casa, a empresa faz manutenção na rede, a empresa tem cuidado com a coleta; tratamento: confio que o esgoto é tratado, a cidade tem estrutura pra tratar, o tratamento limpa o esgoto). Recalculada por pessoa, cai na faixa do indicador do banco em 100% das entrevistas."],
   ["Gerado em: ", DADOS.geradoEm + ", com tools/painel_indices/calcular.py e montar_html.py."]
