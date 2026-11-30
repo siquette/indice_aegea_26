@@ -30,6 +30,17 @@ O QUE ENTRA
     N26_178, N26_179, N26_180). Recalculado por pessoa, cai na faixa do
     indicador do banco em 100% das entrevistas. Bloco separado, sem
     variação (um ano só).
+
+SUBTOTAIS (30/11)
+-----------------
+Cada linha leva também as somas que formam a média, só de quem tem nota:
+`soma_nota`, `soma_peso` e `soma_nota_peso`. Com elas a página junta
+qualquer grupo de cidades sem ver resposta individual:
+    com peso = Σ soma_nota_peso / Σ soma_peso
+    sem peso = Σ soma_nota / Σ n
+Tirar a média das médias das cidades daria outro número. Antes de gravar,
+o script confere as somas contra a conta do app e o Total das cidades; se
+não bater, ele para e não grava o dados.json.
 """
 from __future__ import annotations
 
@@ -50,7 +61,7 @@ sys.path.insert(0, str(REPO))
 warnings.filterwarnings("ignore", category=FutureWarning)
 
 from crosstab_engine import get_weights  # noqa: E402
-from indices import compute_index_trend, indicator_media_map  # noqa: E402
+from indices import compute_index_trend, indicator_media_map, media_values  # noqa: E402
 from metadata import classify_columns, load_parquet_with_labels  # noqa: E402
 
 ANOS = ["2022", "2023", "2024", "2025", "2026"]
@@ -90,6 +101,39 @@ def media_por_ano(valores: pd.Series, pesos: pd.Series, ano: pd.Series) -> pd.Da
     return pd.DataFrame({"media": g["x"].sum() / g["w"].sum(), "n": g.size()})
 
 
+def somas_por_ano(valores: pd.Series, pesos: pd.Series, ano: pd.Series) -> pd.DataFrame:
+    """Os ingredientes da média, por ano, só de quem tem nota: somas que podem ser juntadas entre cidades."""
+    ok = valores.notna()
+    g = pd.DataFrame({"soma_nota": valores[ok], "soma_peso": pesos[ok],
+                      "soma_nota_peso": valores[ok] * pesos[ok], "ano": ano[ok]}).groupby("ano")
+    somas = g[["soma_nota", "soma_peso", "soma_nota_peso"]].sum()
+    somas["n"] = g.size()
+    return somas
+
+
+def perto(a: float, b: float) -> bool:
+    """Iguais a menos do erro de arredondamento do computador."""
+    return bool(np.isclose(a, b, rtol=1e-9, atol=1e-9))
+
+
+def confere_total(linhas: list[dict]) -> int:
+    """
+    As cidades somadas têm que reproduzir o Total (n, somas e, portanto, as médias).
+    É a prova de que um subtotal montado na página segue a mesma conta do Total.
+    """
+    t = pd.DataFrame(linhas)
+    campos = ["n", "soma_nota", "soma_peso", "soma_nota_peso"]
+    total = t[t.cidade == TOTAL].set_index(["indice", "ano"])[campos].sort_index()
+    junto = t[t.cidade != TOTAL].groupby(["indice", "ano"])[campos].sum().sort_index()
+    if not total.index.equals(junto.index):
+        raise SystemExit("ERRO: o Total e as cidades não têm os mesmos índices/anos. Nada foi gravado.")
+    ruim = ~np.isclose(total.to_numpy(float), junto.to_numpy(float), rtol=1e-9, atol=1e-9)
+    if ruim.any():
+        quais = total.index[ruim.any(axis=1)].tolist()[:5]
+        raise SystemExit(f"ERRO: cidades somadas não batem com o Total em {quais}. Nada foi gravado.")
+    return len(total)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     ap.add_argument("--banco", default=str(REPO / "data" / "processed" / "df_completo_2026.parquet"))
@@ -120,14 +164,22 @@ def main() -> None:
 
     linhas: list[dict] = []
 
-    def guarda(ind, nome, uf, por_ano_com, por_ano_sem):
+    def guarda(ind, nome, uf, por_ano_com, por_ano_sem, somas_com):
         for a in ANOS:
             if a not in por_ano_com.index or por_ano_com.loc[a, "n"] == 0:
                 continue
             mc, ms = por_ano_com.loc[a, "media"], por_ano_sem.loc[a, "media"]
+            s = somas_com.loc[a]
+            # As somas têm que dar exatamente a média (e o n) que o app calculou
+            if not (int(s["n"]) == int(por_ano_com.loc[a, "n"])
+                    and perto(s["soma_nota_peso"] / s["soma_peso"], mc)
+                    and perto(s["soma_nota"] / s["n"], ms)):
+                raise SystemExit(f"ERRO: somas não batem com o app em {ind} | {nome} | {a}. Nada foi gravado.")
             linhas.append({"indice": ind, "cidade": nome, "uf": uf, "ano": a, "n": int(por_ano_com.loc[a, "n"]),
                            "com_peso": None if pd.isna(mc) else round(float(mc), 4),
-                           "sem_peso": None if pd.isna(ms) else round(float(ms), 4)})
+                           "sem_peso": None if pd.isna(ms) else round(float(ms), 4),
+                           # sem arredondar pra 4 casas: o subtotal é arredondado só no fim, na página
+                           **{c: float(f"{s[c]:.12g}") for c in ("soma_nota", "soma_peso", "soma_nota_peso")}})
 
     def calcula(mascara: pd.Series, nome: str, uf: str) -> None:
         sub = d[mascara]
@@ -136,10 +188,12 @@ def main() -> None:
             tc = compute_index_trend(sub, meta, col, "ANO", w_com[mascara])
             ts = compute_index_trend(sub, meta, col, "ANO", w_sem[mascara])
             tc.index, ts.index = tc.index.map(str), ts.index.map(str)
-            guarda(ind, nome, uf, tc, ts)
+            # media_values é a leitura de nota do próprio app (com a regra do IACOM)
+            guarda(ind, nome, uf, tc, ts, somas_por_ano(media_values(sub, col), w_com[mascara], ano[mascara]))
         for ind, v in novos.items():
             guarda(ind, nome, uf, media_por_ano(v[mascara], w_com[mascara], ano[mascara]),
-                   media_por_ano(v[mascara], w_sem[mascara], ano[mascara]))
+                   media_por_ano(v[mascara], w_sem[mascara], ano[mascara]),
+                   somas_por_ano(v[mascara], w_com[mascara], ano[mascara]))
 
     calcula(plena & cid.isin(cidades), TOTAL, "")
     for c in cidades:
@@ -150,6 +204,10 @@ def main() -> None:
     for a in ANOS:
         m = plena & cid.isin(cidades) & (ano == a)
         imputado[a] = [int(d.loc[m, "IACOM_media"].isna().sum()), int(m.sum())]
+
+    n_conf = confere_total(linhas)
+    print(f"conferência: {len(linhas)} linhas batem com o app; "
+          f"cidades somadas = Total em {n_conf} combinações de índice e ano")
 
     md5 = hashlib.md5(open(args.banco, "rb").read()).hexdigest()
     saida = AQUI / "dados.json"

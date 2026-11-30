@@ -1,0 +1,385 @@
+---
+title: "Índices da operação PLENA, 2022 a 2026"
+subtitle: "Média de cada índice (escala de 1 a 5) nas 34 cidades com entrevistas nos cinco anos"
+date: today
+date-format: "DD/MM/YYYY"
+lang: pt-BR
+format:
+  html:
+    embed-resources: true      # tudo dentro de um arquivo: abre com dois cliques
+    theme: default             # visual pronto, sem baixar fontes da internet
+    page-layout: full
+    html-math-method: plain    # não há fórmulas: evita buscar o MathJax na internet
+    toc: true                  # sumário automático a partir dos títulos
+    grid:
+      sidebar-width: 100px
+      body-width: 1100px     # tabelas largas cabem sem rolar no computador
+      margin-width: 220px
+    code-fold: true            # o leitor pode abrir e ver como cada número foi feito
+    code-summary: "Ver o código Python"
+html-table-processing: none    # preserva as cores que o pandas coloca nas tabelas
+execute:
+  warning: false
+jupyter: python3
+---
+
+```{=html}
+<style>
+.painel { font-size: .82rem; border-collapse: separate; border-spacing: 2px; font-variant-numeric: tabular-nums; }
+.painel th, .painel td { padding: 4px 6px; text-align: right; white-space: nowrap; border-radius: 4px; }
+.painel th.col0, .painel th.col1, .painel td.col0, .painel td.col1 { text-align: left; }
+.painel.uma-cidade th.col1, .painel.uma-cidade td.col1 { text-align: right; }  /* aqui a 2ª coluna é número */
+.rolagem { overflow-x: auto; }
+</style>
+```
+
+```{python}
+#| label: preparo
+#| code-summary: "Ver o código: leitura dos dados e escolhas"
+from __future__ import annotations
+
+import base64
+import json
+import unicodedata
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+import pandas as pd
+import plotly.graph_objects as go
+import plotly.offline as po
+
+# Entrada: o MESMO dados.json que o calcular.py grava.
+# Ou seja, este documento substitui só o montar_html.py (passo 2).
+J: dict = json.loads(Path("dados.json").read_text(encoding="utf-8"))
+DF = pd.DataFrame(J["linhas"])
+DF["uf"] = DF["uf"].str.title().str.replace(r" (Do|Da|De|Dos) ", lambda m: m.group(0).lower(), regex=True)
+
+TOTAL = "Total das 34 cidades"
+MIN_N = 30
+ANOS: list[str] = J["anos"]
+HISTORICOS: list[str] = J["indices_historicos"]
+SO_2026: list[str] = J["indices_2026"]
+INDICES = HISTORICOS + SO_2026
+NOMES = {
+    "IAG": "Avaliação geral da concessionária (P46)", "IQPA": "Qualidade percebida da água",
+    "ICA": "Confiança na água de torneira", "IFA": "Fornecimento de água", "IAC": "Avaliação da conta",
+    "IACOM": "Avaliação da comunicação", "IAA": "Avaliação do atendimento", "IMC": "Confiança na concessionária",
+    "IMRU": "Relacionamento com o usuário", "IMRS": "Responsabilidade social", "IM": "Imagem total",
+    "ISDE": "Satisfação com o destino do esgoto (P23)",
+    "ICCE": "Confiança na coleta de esgoto (IMCE, 2026)",
+    "ICTE": "Confiança no tratamento de esgoto (IMCT, 2026)",
+}
+
+
+def sem_acento(texto: str) -> str:
+    """Chave de ordenação alfabética que ignora acento (Pará antes de Piauí)."""
+    return "".join(c for c in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(c)).lower()
+
+
+UF_DE: dict[str, str] = dict(zip(DF["cidade"], DF["uf"]))
+# ordem por UF e depois cidade (tupla: "Mato Grosso" não se mistura com "Mato Grosso do Sul")
+CIDADES = sorted((c for c in UF_DE if c != TOTAL), key=lambda c: (sem_acento(UF_DE[c]), sem_acento(c)))
+# acesso direto: (índice, cidade, ano) -> linha
+BASE: dict[tuple[str, str, str], dict] = {(r["indice"], r["cidade"], r["ano"]): r for r in J["linhas"]}
+ANOS_DE = {i: [a for a in ANOS if (i, TOTAL, a) in BASE] for i in INDICES}
+
+# ── ESCOLHA DE QUEM PUBLICA ──────────────────────────────────────────────
+# No painel atual quem escolhe as cidades em destaque é o LEITOR, ao clicar.
+# Aqui é o AUTOR, antes de renderizar. Troque por nomes, se quiser.
+# Padrão: as 3 cidades com mais entrevistas de IAG no último ano.
+DESTAQUE: list[str] = (
+    DF[(DF.indice == "IAG") & (DF.ano == ANOS[-1]) & (DF.cidade != TOTAL)]
+    .nlargest(3, "n")["cidade"].tolist()
+)
+CORES_DESTAQUE = ["#257de0", "#f47230", "#00b894"]
+```
+
+```{python}
+#| label: conferencias
+#| code-summary: "Ver o código: conferências automáticas"
+# Se uma nota do painel deixar de ser verdade, o documento NÃO renderiza.
+cidades_df = DF[DF.cidade != TOTAL]
+
+assert not DF.duplicated(["indice", "cidade", "ano"]).any(), "há linhas repetidas"
+assert len(CIDADES) == 34, "o título fala em 34 cidades"
+# Dentro da cidade o peso é constante: com = sem (tolerância do arredondamento em 4 casas)
+assert ((cidades_df.com_peso - cidades_df.sem_peso).abs() <= 1.5e-4).all(), "peso varia dentro de cidade"
+# O total é a soma das entrevistas das cidades
+soma = cidades_df.groupby(["indice", "ano"])["n"].sum()
+total_n = DF[DF.cidade == TOTAL].set_index(["indice", "ano"])["n"]
+assert (soma.sort_index() == total_n.sort_index()).all(), "n do total não fecha"
+
+PCT_IACOM = {a: imp / tot for a, (imp, tot) in J["iacom_imputado"].items()}
+assert PCT_IACOM["2025"] > 0.5, "a nota diz que em 2025 a maioria entra com 3"
+```
+
+::: {.callout-note appearance="simple"}
+Conferências automáticas aprovadas: sem linhas repetidas, `{python} len(CIDADES)` cidades,
+valor por cidade igual com e sem peso e total de entrevistas fechando com a soma das cidades.
+:::
+
+## Evolução no tempo
+
+Escolha o índice no menu. A linha preta cheia (bolinha) é o total **com peso** e a pontilhada (losango) é o total **sem peso**.
+Em cinza estão as demais cidades; passe o mouse para identificar. Ponto vazado indica menos de 30 respostas.
+
+```{python}
+#| label: grafico
+#| output: asis
+#| code-summary: "Ver o código: gráfico"
+def fmt(v: float | None) -> str:
+    """Número em pt-BR com 2 casas, arredondando como o painel original (meio para cima)."""
+    if v is None or pd.isna(v):
+        return "—"
+    return str(Decimal(str(v)).quantize(Decimal("0.01"), ROUND_HALF_UP)).replace(".", ",")
+
+
+def serie(ind: str, cidade: str, peso: str = "com_peso") -> dict:
+    """x, y, texto do mouse e símbolo de uma cidade num índice."""
+    linhas = [BASE.get((ind, cidade, a)) for a in ANOS_DE[ind]]
+    return {
+        "x": ANOS_DE[ind],
+        "y": [l[peso] if l else None for l in linhas],
+        "customdata": [[cidade, l["n"] if l else 0, fmt(l[peso]) if l else "—"] for l in linhas],
+        "symbol": ["circle-open" if (not l or l["n"] < MIN_N) else "circle" for l in linhas],
+    }
+
+
+HOVER = "<b>%{customdata[2]}</b><br>%{customdata[0]} · %{x}<br>n = %{customdata[1]}<extra></extra>"
+
+
+def tracos_do_indice(ind: str, visivel: bool) -> list[go.Scatter]:
+    # Todas as outras cidades em UM traço, separadas por None: arquivo menor e legenda limpa
+    x, y, cd = [], [], []
+    for c in CIDADES:
+        if c in DESTAQUE:
+            continue
+        s = serie(ind, c)
+        x += s["x"] + [None]
+        y += s["y"] + [None]
+        cd += s["customdata"] + [["", 0, ""]]
+    modo = "lines" if len(ANOS_DE[ind]) > 1 else "markers"
+    tracos = [go.Scatter(x=x, y=y, customdata=cd, mode=modo, name="Outras cidades", connectgaps=False,
+                         line={"color": "#cfcfcf", "width": 1}, marker={"color": "#cfcfcf", "size": 6},
+                         hovertemplate=HOVER, visible=visivel)]
+    destaques = [(c, cor, "com_peso", "solid", c) for c, cor in zip(DESTAQUE, CORES_DESTAQUE)]
+    totais = [(TOTAL, "#191919", "com_peso", "solid", "Total com peso"),
+              (TOTAL, "#191919", "sem_peso", "dot", "Total sem peso")]
+    for cidade, cor, peso, traco, rotulo in totais + destaques:
+        s = serie(ind, cidade, peso)
+        if peso == "sem_peso":
+            # losango: separa os dois totais também quando há um ano só (sem linha para pontilhar)
+            s["symbol"] = [m.replace("circle", "diamond") for m in s["symbol"]]
+        s["customdata"] = [[rotulo, n, valor] for _, n, valor in s["customdata"]]
+        tracos.append(go.Scatter(x=s["x"], y=s["y"], customdata=s["customdata"], mode="lines+markers", name=rotulo,
+                                 line={"color": cor, "width": 2, "dash": traco},
+                                 marker={"color": cor, "size": 9, "symbol": s["symbol"]},
+                                 hovertemplate=HOVER, visible=visivel))
+    return tracos
+
+
+def faixa_y(ind: str) -> list[float]:
+    """Eixo Y ajustado ao índice (não começa em zero: é uma escala de 1 a 5)."""
+    v = DF.loc[DF.indice == ind, ["com_peso", "sem_peso"]].stack()
+    folga = (v.max() - v.min()) * 0.08 or 0.1
+    return [float(v.min() - folga), float(v.max() + folga)]
+
+
+grupos = {i: tracos_do_indice(i, i == INDICES[0]) for i in INDICES}
+fig = go.Figure([t for g in grupos.values() for t in g])
+dono = [i for i, g in grupos.items() for _ in g]   # a qual índice pertence cada traço
+
+botoes = [
+    {"label": f"{i} · {NOMES[i]}", "method": "update",
+     "args": [{"visible": [d == i for d in dono]}, {"yaxis.range": faixa_y(i)}]}
+    for i in INDICES
+]
+fig.update_layout(
+    template="plotly_white", height=620, separators=",.", margin={"l": 52, "r": 16, "t": 70, "b": 90},
+    updatemenus=[{"buttons": botoes, "x": 0, "xanchor": "left", "y": 1.16, "yanchor": "top"}],
+    xaxis={"type": "category", "categoryorder": "array", "categoryarray": ANOS, "range": [-0.25, 4.25]},
+    yaxis={"title": "Média (1 a 5)", "range": faixa_y(INDICES[0]), "tickformat": ".1f"},
+    legend={"orientation": "h", "x": 0, "y": -0.12},
+)
+# fig.show() faria o HTML buscar bibliotecas na internet (jQuery, require.js).
+# Para abrir offline, escrevemos um bloco HTML puro com o plotly.js colado dentro,
+# uma única vez (é ele que mais pesa no arquivo).
+html_grafico = fig.to_html(full_html=False, include_plotlyjs=False, config={"displaylogo": False, "responsive": True})
+print(f"```{{=html}}\n<script>{po.get_plotlyjs()}</script>\n{html_grafico}\n```")
+```
+
+## Cidades por índice
+
+Cada aba é um índice. Azul mais escuro significa média mais alta. Nas variações, verde subiu e laranja caiu.
+O asterisco marca menos de 30 respostas, e o número de entrevistas aparece ao passar o mouse.
+
+```{python}
+#| label: funcoes-tabela
+#| code-summary: "Ver o código: funções das tabelas"
+RAMPA = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#519ced",
+         "#338ced", "#257de0", "#2370cd", "#1b64be", "#1757ac", "#0f4a96"]
+
+
+def pares(anos: list[str]) -> list[tuple[str, str, str]]:
+    """Anos seguidos e, se houver 3 ou mais, o período inteiro: (de, até, rótulo)."""
+    p = [(a, b, f"{a[2:]}→{b[2:]}") for a, b in zip(anos, anos[1:])]
+    if len(anos) > 2:
+        p.append((anos[0], anos[-1], f"Período {anos[0][2:]}→{anos[-1][2:]}"))
+    return p
+
+
+def variacao(ind: str, cidade: str, a: str, b: str, peso: str) -> tuple[float | None, bool]:
+    """Diferença em pontos da escala e aviso de base pequena."""
+    la, lb = BASE.get((ind, cidade, a)), BASE.get((ind, cidade, b))
+    if not la or not lb:
+        return None, False
+    return lb[peso] - la[peso], la["n"] < MIN_N or lb["n"] < MIN_N
+
+
+def maior_variacao(inds: list[str], cidades: list[str], anos: list[str] | None = None) -> float:
+    """Referência da intensidade da cor (ignora bases pequenas)."""
+    vals = [abs(v) for i in inds for c in cidades for a, b, _ in pares(anos or ANOS_DE[i])
+            for v, pequena in [variacao(i, c, a, b, "com_peso")] if v is not None and not pequena]
+    return max(vals, default=1.0)
+
+
+def celula_nivel(ind: str, cidade: str, ano: str, peso: str, lo: float, hi: float, colorir: bool):
+    l = BASE.get((ind, cidade, ano))
+    if not l:
+        return "—", "", ""
+    pequena = l["n"] < MIN_N
+    css = ""
+    if colorir:
+        t = max(0.0, min(1.0, (l[peso] - lo) / ((hi - lo) or 1)))
+        i = min(int(t * (len(RAMPA) - 1)), len(RAMPA) - 2)
+        f = t * (len(RAMPA) - 1) - i
+        rgb = [round(int(RAMPA[i][k:k + 2], 16) * (1 - f) + int(RAMPA[i + 1][k:k + 2], 16) * f) for k in (1, 3, 5)]
+        luz = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255   # decide texto claro ou escuro
+        css = f"background-color: rgb({rgb[0]},{rgb[1]},{rgb[2]}); color: {'#ffffff' if luz < 0.55 else '#0b0b0b'};"
+        if pequena:
+            css += " opacity: .55; font-style: italic;"
+    return fmt(l[peso]) + ("*" if pequena and colorir else ""), css, f"n = {l['n']}"
+
+
+def celula_variacao(ind: str, cidade: str, a: str, b: str, peso: str, maximo: float):
+    v, pequena = variacao(ind, cidade, a, b, peso)
+    if v is None:
+        return "—", "", ""
+    texto = "0,00" if abs(v) < 0.005 else ("+" if v > 0 else "−") + fmt(abs(v))
+    css = ""
+    if not pequena and abs(v) >= 0.005:
+        rgb = "0,184,148" if v > 0 else "244,114,48"
+        css = f"background-color: rgba({rgb},{0.18 + 0.62 * min(1, abs(v) / maximo):.2f});"
+    pp = f"{v * 25:+.2f}".replace(".", ",")      # escala 1 = 0% e 5 = 100%: 1 ponto = 25 p.p.
+    return texto + ("*" if pequena else ""), css, f"{pp} p.p. da escala"
+
+
+def montar_tabela(linhas: list[list[tuple[str, str, str]]], colunas: list[str], ident: str,
+                  negrito: int = 0, classe: str = "") -> str:
+    """Recebe células (texto, css, dica) e devolve o HTML estilizado pelo pandas."""
+    quadro = lambda k: pd.DataFrame([[c[k] for c in l] for l in linhas], columns=colunas)
+    css = quadro(1)
+    # dica ao passar o mouse com o atributo title do navegador: leve e sem CSS extra
+    texto = pd.DataFrame([[f'<span title="{c[2]}">{c[0]}</span>' if c[2] else c[0] for c in l] for l in linhas],
+                         columns=colunas)
+    css.iloc[:negrito] = css.iloc[:negrito] + " font-weight: 600;"
+    estilo = (texto.style.apply(lambda _: css, axis=None)
+              .hide(axis="index").set_uuid(ident).set_table_attributes(f'class="painel {classe}"'))
+    return f'<div class="rolagem">{estilo.to_html()}</div>'
+
+
+def tabela_indice(ind: str) -> str:
+    anos, ps = ANOS_DE[ind], pares(ANOS_DE[ind])
+    v = DF.loc[(DF.indice == ind) & (DF.cidade != TOTAL), "com_peso"]
+    maximo = maior_variacao([ind], CIDADES)
+    ordem = [(TOTAL, "com_peso", "Total com peso"), (TOTAL, "sem_peso", "Total sem peso")]
+    ordem += [(c, "com_peso", c) for c in CIDADES]
+    linhas = []
+    for cidade, peso, rotulo in ordem:
+        linha = [(rotulo, "", ""), (UF_DE[cidade], "", "")]
+        linha += [celula_nivel(ind, cidade, a, peso, v.min(), v.max(), cidade != TOTAL) for a in anos]
+        linha += [celula_variacao(ind, cidade, a, b, peso, maximo) for a, b, _ in ps]
+        linhas.append(linha)
+    return montar_tabela(linhas, ["Cidade", "UF", *anos, *[p[2] for p in ps]], f"ind_{ind}", negrito=2)
+
+
+def abas(itens: list[tuple[str, str]]) -> None:
+    """Escreve um conjunto de abas do Quarto: [(título, html), ...]."""
+    print("::: {.panel-tabset}\n")
+    for titulo, conteudo in itens:
+        print(f"### {titulo}\n\n```{{=html}}\n{conteudo}\n```\n")
+    print(":::")
+```
+
+```{python}
+#| label: tabelas-indice
+#| output: asis
+#| code-summary: "Ver o código: uma aba por índice"
+abas([(i, f"<p><b>{NOMES[i]}</b></p>{tabela_indice(i)}") for i in INDICES])
+```
+
+## Uma cidade, todos os índices
+
+Aqui aparecem o total (com peso) e as cidades que o autor pôs em destaque. A cor compara os índices da própria cidade.
+
+```{python}
+#| label: tabelas-cidade
+#| output: asis
+#| code-summary: "Ver o código: uma aba por cidade escolhida"
+def tabela_cidade(cidade: str) -> str:
+    v = DF.loc[DF.cidade == cidade, "com_peso"]
+    ps = pares(ANOS)
+    maximo = maior_variacao(HISTORICOS, [cidade], ANOS)
+    linhas = []
+    for i in INDICES:
+        linha = [(f"{i} · {NOMES[i]}", "", "")]
+        linha += [celula_nivel(i, cidade, a, "com_peso", v.min(), v.max(), True) for a in ANOS]
+        linha += [celula_variacao(i, cidade, a, b, "com_peso", maximo) for a, b, _ in ps]
+        linhas.append(linha)
+    ident = "cid_" + sem_acento(cidade).replace(" ", "_")
+    return montar_tabela(linhas, ["Índice", *ANOS, *[p[2] for p in ps]], ident, classe="uma-cidade")
+
+
+abas([(c, tabela_cidade(c)) for c in [TOTAL, *DESTAQUE]])
+```
+
+## Baixar os valores
+
+```{python}
+#| label: csv
+#| output: asis
+#| code-summary: "Ver o código: arquivo CSV embutido"
+saida = DF.assign(nome_indice=DF.indice.map(NOMES), base_pequena=(DF.n < MIN_N).map({True: "sim", False: "nao"}))
+saida = saida.rename(columns={"com_peso": "media_com_peso", "sem_peso": "media_sem_peso"})
+saida = saida[["indice", "nome_indice", "cidade", "uf", "ano", "media_com_peso", "media_sem_peso", "n", "base_pequena"]]
+# ponto e vírgula + vírgula decimal: abre direto no Excel em português
+for col in ("media_com_peso", "media_sem_peso"):   # "3" e não "3,0", como no painel atual
+    saida[col] = saida[col].map(lambda v: f"{v:.4f}".rstrip("0").rstrip(".").replace(".", ","))
+# \ufeff (BOM) avisa o Excel que o arquivo é UTF-8 e preserva os acentos
+conteudo = "\ufeff" + saida.to_csv(index=False, sep=";")
+b64 = base64.b64encode(conteudo.encode("utf-8")).decode()
+link = ('<a class="btn btn-outline-primary" download="indices_plena_34_cidades.csv" '
+        f'href="data:text/csv;charset=utf-8;base64,{b64}">Baixar todos os valores (CSV)</a>')
+print(f"```{{=html}}\n{link}\n```")
+```
+
+## Como os números foram feitos
+
+```{python}
+#| label: textos-das-notas
+#| echo: false
+pct_iacom = ", ".join(f"{a}: {p:.0%}" for a, p in PCT_IACOM.items())
+md5 = J["md5"]
+```
+
+- **O que entra:** operação PLENA, 34 cidades com entrevistas nos cinco anos (2022 a 2026). Os nomes das cidades foram comparados sem acento e sem diferença de maiúscula, porque o banco escreve, por exemplo, “Rio De Janeiro” em 2023–2024 e “Rio de Janeiro” nos outros anos.
+- **Cálculo:** a mesma função da aba Índices do app (`compute_index_trend`), no banco `df_completo_2026.parquet` (md5 `{python} md5`). O IAG é a média da P46; os outros usam a coluna de média do próprio índice. ISDE, ICCE e ICTE não estão no app: usam a mesma conta (média ponderada pelo PESO de quem respondeu).
+- **Com peso e sem peso:** dentro de cada cidade e ano, todas as entrevistas têm o mesmo PESO, então o valor de cada cidade é igual com e sem peso. A diferença aparece só no total das 34 cidades.
+- **Total das 34 cidades:** todas as entrevistas dessas cidades juntas. Não é a média simples das 34 cidades.
+- **Base pequena (\*):** menos de 30 respostas naquela cidade e ano. O valor muda muito com poucas pessoas.
+- **IACOM em 2025:** pela regra do app, quem não teve contato com a comunicação da empresa entra no IACOM com nota 3. A parte das entrevistas que entra assim muda muito de um ano para o outro: `{python} pct_iacom`. Em 2025 a maioria entra como 3, então o IACOM de 2025 fica puxado para 3. Compare 2025 com os outros anos com cuidado.
+- **Variação:** diferença entre dois anos em pontos da escala de 1 a 5. Ao passar o mouse aparece em pontos percentuais da escala (nota 1 = 0%, 5 = 100%; 1 ponto = 25 p.p.). Esse percentual é “quanto da escala”, não percentual de pessoas (não é top-2 box).
+- **ISDE:** P23 do banco. A coluna de média veio vazia em 2026, mas a resposta existe; em 2026 a média foi montada da resposta (Totalmente insatisfeito = 1 … Totalmente satisfeito = 5). Em 2022 e 2023 o arquivo tem cerca de 1.700 entrevistas (de 93 mil, todas as operações) em que a resposta e a média não batem; usamos a média do banco, como o app.
+- **ICCE e ICTE:** só 2026. A P26 e a P26.1 de 2022 a 2025 nunca foram feitas na PLENA, só em PPPs e no Crato, e em 2026 não têm resposta nem no arquivo original. Em 2026 a confiança existe como o indicador IMCE/IMCT do banco, a média de 3 frases de concordância (coleta: funciona na minha casa, a empresa faz manutenção na rede, tem cuidado com a coleta; tratamento: confio que o esgoto é tratado, a cidade tem estrutura, o tratamento limpa o esgoto). Recalculada por pessoa, cai na faixa do indicador do banco em 100% das entrevistas.
+- **UF de Novo Progresso:** Pará. O arquivo de origem tinha “Mato Grosso” em 2022; corrigido no banco desde 25/11.
+- **Dados:** gerados por `tools/painel_indices/calcular.py`. A data no topo é a da renderização deste documento.

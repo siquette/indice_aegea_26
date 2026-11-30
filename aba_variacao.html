@@ -1,0 +1,359 @@
+<!--
+  Aba "Entenda a variação" do painel. Não abre sozinha: o montar_html.py cola este
+  arquivo dentro da página. Usa os dados e funções que a página já tem (DADOS, IDX,
+  CIDADES, TOTAL, ANOS, MIN_N, fmt, fmtSinal, fmtInt), então não precisa do banco.
+
+  Por que um arquivo separado: o texto e os desenhos desta aba mudam por motivos
+  diferentes dos do painel; assim dá pra mexer num sem arriscar o outro.
+-->
+<style>
+.v-intro p, .v-card p { margin: 0 0 10px; max-width: 72ch; }
+.v-card h2 { font-size: 18px; }
+.v-intro .filters > div { min-width: 0; max-width: 100%; }
+.v-intro select { max-width: 100%; }
+.v-lead { color: var(--text-secondary); margin: 0 0 12px !important; }
+.v-frase { font-size: 16px; }
+.v-frase b { font-weight: 600; }
+.v-aviso { border: 1px solid var(--axis); border-left: 5px solid var(--text-secondary); border-radius: 8px; padding: 12px 14px; margin: 14px 0 0; }
+.v-aviso h3, .v-card h3 { font-size: 14px; font-weight: 600; margin: 0 0 6px; }
+.v-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 0 0 16px; }
+.v-tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.v-tile .nome { font-size: 12px; color: var(--text-secondary); font-weight: 600; }
+.v-tile .num { font-size: 28px; font-weight: 600; margin: 2px 0; white-space: nowrap; }
+.v-tile .que { font-size: 12px; color: var(--text-secondary); }
+
+/* régua: rótulo do ano de partida em cima, do ano de chegada embaixo (nunca se sobrepõem) */
+.v-regua { margin: 14px 4px 6px; }
+.v-linha { position: relative; height: 22px; }
+.v-linha span { position: absolute; top: 0; white-space: nowrap; font-variant-numeric: tabular-nums;
+  left: calc(var(--p) * 1%); transform: translateX(calc(var(--p) * -1%)); }
+.v-linha.marca span { font-weight: 600; }
+.v-trilho { position: relative; height: 30px; border: 1px solid var(--axis); border-radius: 4px; }
+.v-trilho .cheio { position: absolute; left: 0; top: 0; bottom: 0; background: var(--context); }
+.v-trilho .traco { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: var(--text-primary); }
+.v-trilho .grade { position: absolute; top: 100%; height: 5px; width: 1px; background: var(--axis); }
+.v-dif { position: absolute; top: 0; bottom: 0; min-width: 2px; }
+/* caiu = listrado (parte que saiu); subiu = cheio. Não depende só da cor. */
+.v-dif.cai, .v-amostra.cai { background: repeating-linear-gradient(135deg, var(--cai) 0 4px, transparent 4px 7px); box-shadow: inset 0 0 0 2px var(--cai); }
+.v-dif.sobe, .v-amostra.sobe { background: var(--sobe); }
+.v-dif.fraca, .v-amostra.fraca { background: var(--axis); }
+.v-ticks { margin-top: 28px; color: var(--text-secondary); font-size: 12px; }
+.v-ticks + .v-ticks { margin-top: -4px; }
+.v-legenda { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text-secondary); margin: 4px 4px 10px; align-items: center; }
+.v-amostra { display: inline-block; width: 18px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
+
+/* barras que começam na origem escolhida (variação relativa) */
+.v-barras { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; margin: 8px 4px; font-variant-numeric: tabular-nums; }
+.v-barras .faixa { position: relative; height: 22px; border-left: 2px solid var(--text-secondary); }
+.v-barras .origem { font-size: 12px; color: var(--text-secondary); margin-top: -2px; }
+.v-barras .cheio { position: absolute; left: 0; top: 0; bottom: 0; background: var(--context); border-radius: 0 4px 4px 0; }
+
+.v-conta { background: var(--accent-wash); border-radius: 8px; padding: 10px 14px; margin: 10px 0; font-size: 16px; font-variant-numeric: tabular-nums; }
+.v-conta div { margin: 2px 0; }
+.v-conta .passo { display: inline-block; min-width: 128px; color: var(--text-secondary); font-size: 13px; }
+.v-conta .porque { color: var(--text-secondary); font-size: 12px; margin-top: 6px; }
+.v-dizer { border-left: 3px solid var(--series-1); padding: 4px 0 4px 12px; margin: 12px 0 0; }
+.v-dizer small { display: block; color: var(--text-secondary); }
+
+.v-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 8px 0; }
+.v-grupo { border: 1px solid var(--axis); border-radius: 8px; padding: 10px 12px; }
+.v-gente { display: grid; grid-template-columns: repeat(5, 32px); gap: 6px; margin: 8px 0; }
+.v-gente span { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--axis); display: flex; align-items: center; justify-content: center; font-weight: 600; }
+.v-gente span.alta { border: 3px solid var(--series-1); background: var(--accent-wash); }
+
+.v-resumo th, .v-resumo td { white-space: normal; text-align: left; vertical-align: top; border-bottom: 1px solid var(--grid); cursor: default; }
+.v-resumo td.num { white-space: nowrap; font-weight: 600; }
+.v-resumo tbody tr { cursor: default; }
+details.card summary { cursor: pointer; font-weight: 600; }
+details.card li { margin: 0 0 8px; }
+details.card code { font-family: ui-monospace, Consolas, monospace; background: var(--accent-wash); border-radius: 4px; padding: 1px 5px; }
+@media (max-width: 520px) {
+  .v-resumo thead { display: none; }
+  .v-resumo tr, .v-resumo td { display: block; width: 100%; }
+  .v-resumo tr { border-bottom: 1px solid var(--axis); padding: 6px 0; }
+  .v-resumo td { border: 0; padding: 2px 0; }
+  .v-resumo td[data-rotulo]::before { content: attr(data-rotulo) ": "; color: var(--text-secondary); font-weight: 400; }
+  .v-conta .passo { display: block; }
+}
+</style>
+
+<div class="card v-intro">
+  <h2>Uma nota mudou. De quanto?</h2>
+  <p>Dá pra responder de <b>três jeitos</b>. Cada um gera um número diferente, e os três falam da <b>mesma mudança</b>. Escolha um exemplo com os dados do painel:</p>
+  <div class="filters" role="group" aria-label="Escolha do exemplo">
+    <div><label for="v-indice">Índice</label><select id="v-indice"></select></div>
+    <div><label for="v-cidade">Cidade</label><select id="v-cidade"></select></div>
+    <div><label for="v-de">Ano de partida</label><select id="v-de" style="min-width:90px"></select></div>
+    <div><label for="v-para">Ano de chegada</label><select id="v-para" style="min-width:90px"></select></div>
+    <div><label id="v-lblPeso">Peso</label>
+      <div class="seg" role="group" aria-labelledby="v-lblPeso">
+        <button id="v-com" aria-pressed="true">Com peso</button><button id="v-sem" aria-pressed="false">Sem peso</button>
+      </div></div>
+  </div>
+  <div class="hint">ICCE e ICTE não aparecem aqui: só existem em 2026, então não há o que comparar. Numa cidade sozinha, com ou sem peso dá o mesmo número.</div>
+  <p class="v-frase" id="v-frase" aria-live="polite" style="margin-top:12px"></p>
+  <div class="hint" id="v-base"></div>
+  <div class="v-aviso" id="v-pequena" hidden></div>
+</div>
+
+<div id="v-corpo">
+  <div class="v-tiles" id="v-tiles"></div>
+
+  <div class="card v-card">
+    <h2>1 · Pontos da escala</h2>
+    <p class="v-lead">Quantos pontos a nota andou na régua de 1 a 5.</p>
+    <p>Cada índice é uma média numa escala de <b>1 a 5</b>: quanto maior, melhor a avaliação. A variação em pontos é a conta mais direta: <b>nota nova menos nota antiga</b>.</p>
+    <div id="v-regua1"></div>
+    <div class="v-conta" id="v-conta1"></div>
+    <div class="v-dizer"><small>Como escrever no relatório</small><span id="v-dizer1"></span></div>
+  </div>
+
+  <div class="card v-card">
+    <h2>2 · Pontos percentuais (p.p.) da escala</h2>
+    <p class="v-lead">A mesma mudança, medida numa régua de 0% a 100%.</p>
+    <p>Aqui só trocamos os números da régua: a nota <b>1 vira 0%</b> e a nota <b>5 vira 100%</b>. Compare com o desenho de cima: <b>a barra é a mesma</b>.</p>
+    <div id="v-regua2"></div>
+    <div class="v-conta" id="v-conta2"></div>
+    <p class="hint">Por que tirar 1 e dividir por 4? Porque a régua começa no 1 e tem 4 pontos de comprimento. Atalho: <b>1 ponto = 25 p.p.</b></p>
+    <div class="v-dizer"><small>Como escrever no relatório</small><span id="v-dizer2"></span></div>
+
+    <div class="v-aviso">
+      <h3>Cuidado: isto não é porcentagem de pessoas</h3>
+      <p>“50% da escala” <b>não</b> quer dizer “metade das pessoas”. Veja este <b>exemplo inventado</b>, só pra mostrar a ideia: dois grupos de 10 pessoas, cada bolinha é a nota de uma pessoa.</p>
+      <div class="v-grupos" id="v-grupos"></div>
+      <p style="margin:0">Os dois grupos têm a <b>mesma nota média (3,00)</b> e os mesmos <b>50% da escala</b>. Mas no grupo A ninguém deu 4 ou 5, e no grupo B metade deu. Pra saber a porcentagem de pessoas é preciso outra conta, que este painel não mostra.</p>
+    </div>
+  </div>
+
+  <div class="card v-card">
+    <h2>3 · Variação relativa (%)</h2>
+    <p class="v-lead">O tamanho da mudança comparado com a nota de partida.</p>
+    <p>Divide a mudança pela nota antiga. É a conta do “caiu tantos por cento” ou “subiu tantos por cento”.</p>
+    <div id="v-barras0"></div>
+    <div class="v-conta" id="v-conta3"></div>
+
+    <div class="v-aviso">
+      <h3>Cuidado: o percentual depende de onde a contagem começa</h3>
+      <p>As barras acima começam no <b>zero</b>, mas a nota vai de 1 a 5: <b>não existe nota zero</b>. Se a contagem começar no 1, que é o começo da régua, a mesma mudança vira outro percentual.</p>
+      <h3 style="margin-top:12px">Contando do 1</h3>
+      <div id="v-barras1"></div>
+      <div class="v-conta" id="v-conta4"></div>
+      <p style="margin:0" id="v-conclusao"></p>
+    </div>
+    <div class="v-dizer"><small>Se precisar usar, escreva de onde contou</small><span id="v-dizer3"></span></div>
+  </div>
+
+  <div class="card v-card">
+    <h2>Resumo: qual usar?</h2>
+    <div class="tablewrap">
+      <table class="v-resumo">
+        <thead><tr><th>Jeito</th><th>Pergunta que responde</th><th>Neste exemplo</th><th>Recomendação</th></tr></thead>
+        <tbody>
+          <tr><td><b>Pontos da escala</b></td><td data-rotulo="Responde">Quanto a nota andou?</td><td class="num" data-rotulo="Neste exemplo" id="v-r1"></td><td data-rotulo="Recomendação"><b>Use.</b> É o número que aparece na tabela do painel.</td></tr>
+          <tr><td><b>p.p. da escala</b></td><td data-rotulo="Responde">Quanto da régua a nota andou?</td><td class="num" data-rotulo="Neste exemplo" id="v-r2"></td><td data-rotulo="Recomendação"><b>Pode usar</b>, dizendo que é “da escala”, e não de pessoas.</td></tr>
+          <tr><td><b>Variação relativa</b></td><td data-rotulo="Responde">Que tamanho tem a mudança perto da nota antiga?</td><td class="num" data-rotulo="Neste exemplo" id="v-r3"></td><td data-rotulo="Recomendação"><b>Evite</b> em nota de 1 a 5: muda conforme o ponto de partida.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <details class="card notes">
+    <summary>Para quem é técnico: fórmulas e limites</summary>
+    <ul>
+      <li><b>Médias:</b> <code>a</code> = média do índice no ano de partida e <code>b</code> = no ano de chegada, calculadas a partir das respostas individuais (ponderadas pelo PESO ou não) e gravadas na página com 4 casas decimais. Neste exemplo: <code id="v-exatos"></code>.</li>
+      <li><b>Pontos:</b> <code>Δ = b − a</code></li>
+      <li><b>p.p. da escala:</b> posição <code>p = (média − 1) ÷ 4</code>; <code>Δ p.p. = 100 × (p_b − p_a) = 25 × Δ</code>. É a mesma informação dos pontos em outra unidade.</li>
+      <li><b>Relativa com origem c:</b> <code>(b − a) ÷ (a − c)</code>. O resultado muda com <code>c</code>. Numa escala de nota, diferenças podem ser comparadas, mas razões dependem de uma origem escolhida por convenção (níveis de mensuração: S. S. Stevens, <i>On the Theory of Scales of Measurement</i>, Science, 1946).</li>
+      <li><b>Pressuposto:</b> tirar média de notas de 1 a 5 já supõe que a distância entre uma nota e a seguinte é sempre a mesma. É uma convenção usual em pesquisa; a rigor, a resposta é ordinal.</li>
+      <li><b>Não é teste estatístico:</b> nenhum dos três números diz se a mudança é maior do que a oscilação esperada de uma amostra para outra.</li>
+      <li><b>Arredondamento:</b> as contas usam as 4 casas, como a tabela do painel. O sinal <code>≈</code> aparece quando refazer a conta com os números arredondados da tela daria uma pequena diferença.</li>
+    </ul>
+  </details>
+</div>
+
+<script>
+// tudo dentro de uma função pra não colidir com os nomes do script principal da página
+document.addEventListener("DOMContentLoaded", () => {
+  const $ = id => document.getElementById("v-" + id);
+  // exemplo de abertura: queda grande e fácil de acompanhar (IMC, total, período todo)
+  const est = {indice: "IMC", cidade: TOTAL, de: ANOS[0], para: ANOS[ANOS.length - 1], peso: "com"};
+
+  // ── contas ──
+  /** Os três jeitos de medir a mudança entre duas médias na escala de 1 a 5. */
+  function tresJeitos(a, b) {
+    const posicao = x => (x - 1) * 25;  // régua: nota 1 = 0%, nota 5 = 100%
+    const pontos = b - a;
+    return {pontos, pa: posicao(a), pb: posicao(b), pp: pontos * 25,
+            rel0: pontos / a * 100, rel1: a > 1 ? pontos / (a - 1) * 100 : null};
+  }
+  const casas = (v, n) => v.toLocaleString("pt-BR", {minimumFractionDigits: n, maximumFractionDigits: n});
+  const sinal1 = v => v == null ? "—" : Math.abs(v) < 0.05 ? "0,0%" : (v > 0 ? "+" : "−") + casas(Math.abs(v), 1) + "%";
+  const lido = s => Number(s.replace(/\./g, "").replace(",", ".").replace("−", "-").replace(/[^0-9.\-]/g, ""));  // número como o leitor vê
+  const igual = (refeito, mostrado) => refeito === mostrado ? "=" : "≈";
+
+  // ── montagem de elementos (sempre textContent: nada de HTML vindo de dado) ──
+  function el(tag, classe, texto) {
+    const e = document.createElement(tag);
+    if (classe) e.className = classe;
+    if (texto != null) e.textContent = texto;
+    return e;
+  }
+  function marcador(p, texto) { const s = el("span", null, texto); s.style.setProperty("--p", p.toFixed(3)); return s; }
+  function legenda(tipo) {
+    const d = el("div", "v-legenda");
+    const textos = {cai: "parte listrada: o que caiu", sobe: "parte verde: o que subiu", fraca: "parte cinza: mudança com base pequena"};
+    if (tipo) { const item = el("span"); item.append(el("span", "v-amostra " + tipo), document.createTextNode(textos[tipo])); d.append(item); }
+    return d;
+  }
+
+  /** Régua de 0 a 100% do comprimento; só os rótulos mudam entre "notas" e "porcentagens". */
+  function regua({pa, pb, rotuloA, rotuloB, ticks, tipo, descricao}) {
+    const caixa = el("div"), r = el("div", "v-regua");
+    r.setAttribute("role", "img"); r.setAttribute("aria-label", descricao);
+    const cima = el("div", "v-linha marca"); cima.append(marcador(pa, rotuloA));
+    const trilho = el("div", "v-trilho"), menor = Math.min(pa, pb), maior = Math.max(pa, pb);
+    const cheio = el("div", "cheio"); cheio.style.width = menor + "%"; trilho.append(cheio);
+    if (tipo) { const d = el("div", "v-dif " + tipo); d.style.left = menor + "%"; d.style.width = (maior - menor) + "%"; d.title = descricao; trilho.append(d); }
+    for (const p of [pa, pb]) { const t = el("div", "traco"); t.style.left = p + "%"; trilho.append(t); }
+    const baixo = el("div", "v-linha marca"); baixo.append(marcador(pb, rotuloB));
+    r.append(cima, trilho, baixo);
+    ticks.forEach((linha, i) => {
+      const d = el("div", "v-linha v-ticks"); if (i) d.style.marginTop = "-2px"; else d.style.marginTop = "6px";
+      linha.forEach((t, k) => d.append(marcador(k * 25, t)));
+      r.append(d);
+    });
+    caixa.append(r, legenda(tipo));
+    if (tipo && maior - menor < 1) caixa.append(el("div", "hint", "A mudança é tão pequena que quase não aparece no desenho."));
+    return caixa;
+  }
+
+  /** Duas barras que partem de `origem`; mostra por que o percentual muda quando a origem muda. */
+  function barras({a, b, origem, tipo}) {
+    const g = el("div", "v-barras"), topo = Math.max(a, b) - origem;
+    const larg = v => topo > 0 ? Math.max(0, (v - origem) / topo * 100) : 0;
+    [[est.de, a], [est.para, b]].forEach(([ano, v], i) => {
+      const faixa = el("div", "faixa"), cheio = el("div", "cheio");
+      cheio.style.width = (i ? Math.min(larg(a), larg(b)) : larg(a)) + "%"; faixa.append(cheio);
+      if (i && tipo) { const d = el("div", "v-dif " + tipo); d.style.left = Math.min(larg(a), larg(b)) + "%"; d.style.width = Math.abs(larg(b) - larg(a)) + "%"; faixa.append(d); }
+      faixa.title = `${ano}: ${fmt(v)}, contando a partir de ${origem}`;
+      g.append(el("span", null, ano), faixa, el("b", null, fmt(v)));
+    });
+    g.append(el("span"), el("span", "origem", `↑ as barras começam no ${origem}`), el("span"));
+    const caixa = el("div"); caixa.append(g, legenda(tipo));
+    return caixa;
+  }
+
+  /** Escreve as linhas da conta; se alguma usa ≈, explica ali mesmo com as notas inteiras. */
+  function conta(id, linhas, inteiras) {
+    const alvo = $(id); alvo.textContent = "";
+    for (const [passo, texto] of linhas) { const d = el("div"); if (passo) d.append(el("span", "passo", passo)); d.append(document.createTextNode(texto)); alvo.append(d); }
+    if (linhas.some(([, texto]) => texto.includes("≈")))
+      alvo.append(el("div", "porque", `≈ quer dizer “aproximadamente”: na tela a nota aparece arredondada, mas a conta usa o número mais completo (${inteiras}).`));
+  }
+
+  // ── exemplo fixo "não é % de pessoas" (dados inventados, de propósito) ──
+  for (const [nome, notas] of [["Grupo A", [3, 3, 3, 3, 3, 3, 3, 3, 3, 3]], ["Grupo B", [1, 1, 1, 1, 1, 5, 5, 5, 5, 5]]]) {
+    const g = el("div", "v-grupo"), gente = el("div", "v-gente");
+    for (const n of notas) gente.append(el("span", n >= 4 ? "alta" : "", String(n)));
+    const quantos = notas.filter(n => n >= 4).length;
+    g.append(el("h3", null, nome), gente, el("div", null, `Nota média: ${fmt(notas.reduce((s, n) => s + n, 0) / notas.length)} · deram 4 ou 5: ${quantos} de 10`));
+    $("grupos").append(g);
+  }
+
+  // ── desenho da aba ──
+  function desenha() {
+    const valorDe = ano => { const c = IDX[est.indice]?.[est.cidade]?.[ano]; return c && c[est.peso] != null ? {v: c[est.peso], n: c.n} : null; };
+    const A = valorDe(est.de), B = valorDe(est.para);
+    $("corpo").hidden = !(A && B);
+    $("pequena").hidden = true; $("base").textContent = "";
+    if (!A || !B) {
+      $("frase").textContent = `Não há dado de ${est.indice} para ${est.cidade} em ${!A ? est.de : est.para}. Escolha outra combinação.`;
+      return;
+    }
+    const a = A.v, b = B.v, m = tresJeitos(a, b);
+    const inteiras = `${est.de} = ${casas(a, 4)} e ${est.para} = ${casas(b, 4)}`;
+    const parado = Math.abs(m.pontos) < 0.005, subiu = m.pontos > 0;
+    const pequena = A.n < MIN_N || B.n < MIN_N;
+    const tipo = parado ? null : pequena ? "fraca" : subiu ? "sobe" : "cai";
+    const verbo = parado ? "ficou praticamente igual" : subiu ? "subiu" : "caiu";
+    const quem = `${est.indice} (${est.cidade})`;
+    const ressalva = pequena ? " Atenção: base pequena, menos de 30 respostas." : "";
+
+    const frase = $("frase"); frase.textContent = "";
+    frase.append(el("b", null, `${est.indice} · ${DADOS.nomes[est.indice]}. ${est.cidade}: `),
+      document.createTextNode(`a nota foi de ${fmt(a)} em ${est.de} para ${fmt(b)} em ${est.para}. Ou seja, ${verbo}.`));
+    $("base").textContent = `Respostas: ${fmtInt(A.n)} em ${est.de} e ${fmtInt(B.n)} em ${est.para}. ${est.peso === "com" ? "Com peso." : "Sem peso."}`;
+    if (pequena) { $("pequena").hidden = false; $("pequena").textContent = "Base pequena: um dos anos tem menos de 30 respostas. Poucas pessoas mudam muito a nota, então leia este exemplo com cuidado."; }
+
+    const pts = fmtSinal(m.pontos), pp = fmtSinal(m.pp), r0 = sinal1(m.rel0), r1 = sinal1(m.rel1);
+    const tiles = $("tiles"); tiles.textContent = "";
+    for (const [nome, num, que] of [["1 · Pontos da escala", `${pts} ponto`, "quanto a nota andou, de 1 a 5"],
+                                    ["2 · p.p. da escala", `${pp} p.p.`, "a mesma mudança na régua de 0% a 100%"],
+                                    ["3 · Variação relativa", r0, "comparada com a nota antiga, contando do zero"]]) {
+      const t = el("div", "v-tile"); t.append(el("div", "nome", nome), el("div", "num", num), el("div", "que", que)); tiles.append(t);
+    }
+
+    // 1 · pontos
+    const A2 = fmt(a), B2 = fmt(b);
+    $("regua1").replaceChildren(regua({pa: m.pa, pb: m.pb, rotuloA: `${est.de}: ${A2}`, rotuloB: `${est.para}: ${B2}`,
+      ticks: [["1", "2", "3", "4", "5"]], tipo, descricao: `Régua de 1 a 5: ${est.de} = ${A2}, ${est.para} = ${B2}; ${verbo}.`}));
+    const s1 = igual(fmtSinal(lido(B2) - lido(A2)), pts);
+    conta("conta1", [[null, `${B2} − ${A2} ${s1} ${pts} ponto`]], inteiras);
+    $("dizer1").textContent = (parado ? `O ${quem} ficou praticamente igual entre ${est.de} e ${est.para}.`
+      : `O ${quem} ${verbo} ${casas(Math.abs(m.pontos), 2)} ponto entre ${est.de} e ${est.para}, numa escala de 1 a 5.`) + ressalva;
+
+    // 2 · p.p. da escala (mesma barra, outra régua; embaixo a nota correspondente)
+    const PA = casas(m.pa, 2) + "%", PB = casas(m.pb, 2) + "%";
+    $("regua2").replaceChildren(regua({pa: m.pa, pb: m.pb, rotuloA: `${est.de}: ${PA}`, rotuloB: `${est.para}: ${PB}`,
+      ticks: [["0%", "25%", "50%", "75%", "100%"], ["nota 1", "2", "3", "4", "nota 5"]], tipo,
+      descricao: `Régua de 0% a 100%: ${est.de} = ${PA}, ${est.para} = ${PB}; ${verbo}.`}));
+    const sa = igual(casas((lido(A2) - 1) * 25, 2) + "%", PA), sb = igual(casas((lido(B2) - 1) * 25, 2) + "%", PB);
+    const s2 = igual(fmtSinal(lido(PB) - lido(PA)), pp);
+    conta("conta2", [[`Passo 1 · ${est.de}`, `(${A2} − 1) ÷ 4 ${sa} ${PA}`], [`Passo 2 · ${est.para}`, `(${B2} − 1) ÷ 4 ${sb} ${PB}`],
+                     ["Passo 3 · diferença", `${PB} − ${PA} ${s2} ${pp} p.p.`]], inteiras);
+    $("dizer2").textContent = (parado ? `Na escala de 0% a 100%, o ${quem} ficou praticamente igual entre ${est.de} e ${est.para}.`
+      : `O ${quem} ${verbo} ${casas(Math.abs(m.pp), 2)} p.p. da escala entre ${est.de} e ${est.para} (de ${PA} para ${PB}).`) + ressalva;
+
+    // 3 · relativa, contando do zero e do um
+    $("barras0").replaceChildren(barras({a, b, origem: 0, tipo}));
+    const d0 = fmtSinal(lido(B2) - lido(A2));
+    const s3 = igual(sinal1((lido(B2) - lido(A2)) / lido(A2) * 100), r0);
+    conta("conta3", [["Contando do zero", `(${B2} − ${A2}) ÷ ${A2} ${s3} ${r0}`]], inteiras);
+    $("barras1").replaceChildren(barras({a, b, origem: 1, tipo}));
+    const s4 = igual(sinal1((lido(B2) - lido(A2)) / (lido(A2) - 1) * 100), r1);
+    const semDoUm = m.rel1 == null;  // nota de partida = 1: daria divisão por zero
+    conta("conta4", [["Contando do 1", semDoUm ? `Aqui não dá: a nota de ${est.de} já é 1, o começo da régua, e não se divide por zero.`
+      : `(${B2} − ${A2}) ÷ (${A2} − 1) ${s4} ${r1}`]], inteiras);
+    $("conclusao").textContent = semDoUm
+      ? `Contando do zero dá ${r0}; contando do 1 não há resultado. Por isso o painel mostra pontos e p.p. da escala, e não a variação relativa.`
+      : parado
+      ? "Aqui a mudança é quase zero, então os dois percentuais ficam perto de zero. Escolha anos com uma diferença maior pra ver a distância entre eles."
+      : `Mesma mudança de ${d0} ponto e dois percentuais: ${r0} ou ${r1}. Por isso o painel mostra pontos e p.p. da escala, e não a variação relativa.`;
+    $("dizer3").textContent = (parado ? `A nota do ${quem} em ${est.para} é praticamente a mesma de ${est.de}.`
+      : `A nota do ${quem} em ${est.para} é ${casas(Math.abs(m.rel0), 1)}% ${subiu ? "maior" : "menor"} que a de ${est.de}, contando a partir do zero.`) + ressalva;
+
+    $("r1").textContent = `${pts} ponto`; $("r2").textContent = `${pp} p.p.`; $("r3").textContent = r0;
+    $("exatos").textContent = `a = ${casas(a, 4)} e b = ${casas(b, 4)}`;
+  }
+
+  // ── controles ──
+  for (const ind of DADOS.historicos) $("indice").add(new Option(`${ind} · ${DADOS.nomes[ind]}`, ind));
+  for (const c of [TOTAL, ...CIDADES]) $("cidade").add(new Option(c, c));
+  for (const a of ANOS.slice(0, -1)) $("de").add(new Option(a, a));
+  function anosDeChegada() {  // só anos depois do de partida: a variação é sempre "do antigo pro novo"
+    const s = $("para"); s.length = 0;
+    for (const a of ANOS.filter(x => x > est.de)) s.add(new Option(a, a));
+    if (!(est.para > est.de)) est.para = ANOS[ANOS.indexOf(est.de) + 1];
+    s.value = est.para;
+  }
+  $("indice").value = est.indice; $("cidade").value = est.cidade; $("de").value = est.de; anosDeChegada();
+  $("indice").onchange = e => { est.indice = e.target.value; desenha(); };
+  $("cidade").onchange = e => { est.cidade = e.target.value; desenha(); };
+  $("de").onchange = e => { est.de = e.target.value; anosDeChegada(); desenha(); };
+  $("para").onchange = e => { est.para = e.target.value; desenha(); };
+  for (const p of ["com", "sem"]) $(p).onclick = () => {
+    est.peso = p; $("com").setAttribute("aria-pressed", p === "com"); $("sem").setAttribute("aria-pressed", p === "sem"); desenha();
+  };
+  desenha();
+});
+</script>

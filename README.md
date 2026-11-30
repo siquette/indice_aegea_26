@@ -30,6 +30,32 @@ divisão, edite o CSV (no Excel, salve como **CSV UTF-8**) e rode só o
 lista. Na tabela, o botão "Ao lado da cidade" troca entre UF, Unidade e
 Regional; o CSV baixado pela página traz as três.
 
+## Subtotais: "Ver por" Cidade, Unidade ou Regional
+
+Em **Unidade** ou **Regional** o analista marca uma ou várias opções. Cada uma
+aparece no gráfico e na tabela, junto do Total das 34; com duas ou mais, entra
+também a linha "Marcadas juntas" (cidade repetida conta uma vez). O terceiro
+quadro e o CSV também funcionam por grupo.
+
+- **A conta:** o `calcular.py` grava, em cada linha, as somas que formam a
+  média. A página junta as somas das cidades (com peso: Σ nota×peso ÷ Σ peso;
+  sem peso: Σ nota ÷ n). Nunca é a média das médias.
+- **Só as 34 cidades.** "5 de 22" quer dizer que o grupo tem 22 cidades na
+  lista e 5 estão no painel.
+- **Trava:** antes de gravar o `dados.json`, o `calcular.py` confere as somas
+  contra a conta do app e confere se as cidades somadas dão o Total. Se não
+  bater, ele para.
+- Um `dados.json` antigo, sem as somas, faz o `montar_html.py` parar com aviso.
+
+## Aba "Entenda a variação"
+
+Explica, com desenhos e com os dados do próprio painel, três jeitos de medir
+uma mudança: pontos da escala, pontos percentuais (p.p.) da escala e variação
+relativa. O conteúdo está em `aba_variacao.html`, que precisa ficar na mesma
+pasta do `montar_html.py`. Pra mudar texto ou desenho, edite esse arquivo e
+rode só o `montar_html.py`. O endereço terminado em `#variacao` abre direto
+na aba.
+
 ## O que entra
 
 - **Os 11 índices do app** (IAG, IQPA, ICA, IFA, IAC, IACOM, IAA, IMC, IMRU,
