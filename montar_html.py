@@ -30,6 +30,10 @@ escolhe entre ponto da escala (abre assim), pontos percentuais da escala
 (pontos x 25) e variação relativa ((final - inicial) / inicial). Cada pessoa
 está acostumada com um método. Notas, gráfico e CSV não mudam. Cor e ordenação
 das colunas de diferença seguem o método escolhido.
+
+A aba "Como é calculado" (30/11), pra quem quer conferir a conta, fica em
+`aba_calculo.html`, na mesma pasta. Ela mostra a fração da média, os três
+métodos de diferença e o código usado.
 """
 import csv
 import json
@@ -131,6 +135,8 @@ def montar_grupos(caminho: Path, unidades: dict[str, dict[str, str]],
 SOMAS = ("soma_nota", "soma_peso", "soma_nota_peso")
 if any(c not in j["linhas"][0] for c in SOMAS):
     raise SystemExit("dados.json sem as somas dos subtotais: rode o calcular.py novo antes.")
+if "codigo" not in j:
+    raise SystemExit("dados.json sem o código da aba 'Como é calculado': rode o calcular.py novo antes.")
 
 for l in j["linhas"]:
     l["uf"] = uf_bonita(l["uf"])
@@ -145,7 +151,7 @@ grupos, grupos_fora = montar_grupos(AQUI / "cidades_unidades.csv", unidades, cid
 
 dados = {"grupos": grupos, "gruposFora": grupos_fora, "linhas": j["linhas"], "historicos": j["indices_historicos"], "so2026": j["indices_2026"],
          "indices": j["indices_historicos"] + j["indices_2026"], "anos": j["anos"], "nomes": NOMES,
-         "md5": j["md5"], "iacomImputado": j["iacom_imputado"],
+         "md5": j["md5"], "iacomImputado": j["iacom_imputado"], "codigo": j["codigo"],
          "geo": {c: unidades[chave_cidade(c)] for c in cidades_painel}, "geradoEm": f"{date.today():%d/%m/%Y}"}
 
 HTML = r"""<!DOCTYPE html>
@@ -264,6 +270,7 @@ table.larga th, table.larga td { padding-left: 3px; padding-right: 3px; }  /* "�
   <div class="abas" role="tablist" aria-label="Partes do painel">
     <button role="tab" id="aba-painel" data-aba="painel" aria-controls="sec-painel" aria-selected="true">Painel</button>
     <button role="tab" id="aba-variacao" data-aba="variacao" aria-controls="sec-variacao" aria-selected="false" tabindex="-1">Entenda a variação</button>
+    <button role="tab" id="aba-calculo" data-aba="calculo" aria-controls="sec-calculo" aria-selected="false" tabindex="-1">Como é calculado</button>
   </div>
 
   <div role="tabpanel" id="sec-painel" aria-labelledby="aba-painel">
@@ -343,6 +350,10 @@ table.larga th, table.larga td { padding-left: 3px; padding-right: 3px; }  /* "�
 
   <div role="tabpanel" id="sec-variacao" aria-labelledby="aba-variacao" hidden>
 __ABA_VARIACAO__
+  </div>
+
+  <div role="tabpanel" id="sec-calculo" aria-labelledby="aba-calculo" hidden>
+__ABA_CALCULO__
   </div>
 </div>
 </div>
@@ -837,7 +848,7 @@ function tudo() { modo(); grafico(); chips(); tabela(); tabelaCidade(); }
 tudo();
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", tudo);
 
-// ── abas. O endereço terminado em #variacao abre direto na explicação (dá pra mandar o link pronto)
+// ── abas. O endereço terminado em #variacao ou #calculo abre direto na aba (dá pra mandar o link pronto)
 const ABAS = [...document.querySelectorAll('.abas [role="tab"]')];
 function mostraAba(nome) {
   const alvo = ABAS.find(b => b.dataset.aba === nome) || ABAS[0];
@@ -869,7 +880,8 @@ mostraAba(location.hash.slice(1));
 """
 
 aba_variacao = (AQUI / "aba_variacao.html").read_text(encoding="utf-8")
-html = HTML.replace("__ABA_VARIACAO__", aba_variacao).replace("__PLOTLY__", po.get_plotlyjs()).replace("__DADOS__", json.dumps(dados, ensure_ascii=False))
+aba_calculo = (AQUI / "aba_calculo.html").read_text(encoding="utf-8")
+html = HTML.replace("__ABA_VARIACAO__", aba_variacao).replace("__ABA_CALCULO__", aba_calculo).replace("__PLOTLY__", po.get_plotlyjs()).replace("__DADOS__", json.dumps(dados, ensure_ascii=False))
 saida = AQUI / "indices_plena_34_cidades.html"
 saida.write_text(html, encoding="utf-8")
 print(f"{len(html) / 1e6:.1f} MB ->", saida)

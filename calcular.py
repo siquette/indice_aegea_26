@@ -41,11 +41,19 @@ qualquer grupo de cidades sem ver resposta individual:
 Tirar a média das médias das cidades daria outro número. Antes de gravar,
 o script confere as somas contra a conta do app e o Total das cidades; se
 não bater, ele para e não grava o dados.json.
+
+CÓDIGO NA PÁGINA (30/11)
+------------------------
+A aba "Como é calculado" mostra o código da conta. Ele é lido aqui, das
+funções que acabaram de calcular, sem comentários nem docstrings (que têm
+anotações internas). Assim a página nunca mostra um código e usa outro.
 """
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
+import inspect
 import json
 import sys
 import unicodedata
@@ -60,6 +68,7 @@ REPO = AQUI.parent.parent
 sys.path.insert(0, str(REPO))
 warnings.filterwarnings("ignore", category=FutureWarning)
 
+import indices  # noqa: E402
 from crosstab_engine import get_weights  # noqa: E402
 from indices import compute_index_trend, indicator_media_map, media_values  # noqa: E402
 from metadata import classify_columns, load_parquet_with_labels  # noqa: E402
@@ -132,6 +141,36 @@ def confere_total(linhas: list[dict]) -> int:
         quais = total.index[ruim.any(axis=1)].tolist()[:5]
         raise SystemExit(f"ERRO: cidades somadas não batem com o Total em {quais}. Nada foi gravado.")
     return len(total)
+
+
+def codigo_sem_comentarios(funcao) -> str:
+    """O código de uma função como está no arquivo, sem comentários (o ast os descarta) nem docstring."""
+    no = ast.parse(inspect.getsource(funcao)).body[0]
+    corpo = no.body
+    if isinstance(corpo[0], ast.Expr) and isinstance(corpo[0].value, ast.Constant) and isinstance(corpo[0].value.value, str):
+        no.body = corpo[1:]
+    return ast.unparse(no)
+
+
+def codigo_da_conta() -> list[dict[str, str]]:
+    """Trechos que a aba "Como é calculado" mostra, na ordem em que a conta acontece."""
+    def peca(titulo: str, arquivo: str, constantes: dict, *funcoes) -> dict[str, str]:
+        partes = [f"{nome} = {valor!r}" for nome, valor in constantes.items()]
+        partes = ["\n".join(partes)] if partes else []
+        return {"titulo": titulo, "arquivo": arquivo,
+                "texto": "\n\n".join(partes + [codigo_sem_comentarios(f) for f in funcoes])}
+
+    return [
+        peca("Peso de cada entrevista", "crosstab_engine.py", {}, get_weights),
+        peca("Nota de cada pessoa (e a regra do IACOM)", "indices.py",
+             {"_MEDIA_ALIASES": indices._MEDIA_ALIASES, "_NEUTRAL_IMPUTATION": indices._NEUTRAL_IMPUTATION},
+             indices._media_values),
+        peca("Média do índice por ano", "indices.py", {}, compute_index_trend),
+        peca("ISDE, ICCE e ICTE", "calcular.py",
+             {"P23_NOTA": P23_NOTA, "ITENS_COLETA_2026": ITENS_COLETA_2026, "ITENS_TRATAMENTO_2026": ITENS_TRATAMENTO_2026},
+             indices_novos),
+        peca("Somas usadas nos subtotais", "calcular.py", {}, somas_por_ano),
+    ]
 
 
 def main() -> None:
@@ -212,7 +251,7 @@ def main() -> None:
     md5 = hashlib.md5(open(args.banco, "rb").read()).hexdigest()
     saida = AQUI / "dados.json"
     json.dump({"linhas": linhas, "anos": ANOS, "md5": md5, "iacom_imputado": imputado,
-               "indices_historicos": INDICES_APP + ["ISDE"], "indices_2026": ["ICCE", "ICTE"]},
+               "indices_historicos": INDICES_APP + ["ISDE"], "indices_2026": ["ICCE", "ICTE"], "codigo": codigo_da_conta()},
               open(saida, "w", encoding="utf-8"), ensure_ascii=False)
 
     tot = pd.DataFrame(linhas)

@@ -74,6 +74,26 @@ pasta do `montar_html.py`. Pra mudar texto ou desenho, edite esse arquivo e
 rode só o `montar_html.py`. O endereço terminado em `#variacao` abre direto
 na aba.
 
+## Aba "Como é calculado"
+
+Pra quem quer conferir a conta. O conteúdo está em `aba_calculo.html`, na mesma
+pasta. O endereço terminado em `#calculo` abre direto na aba.
+
+1. **Fórmulas.**
+2. **A nota do índice:** a fração com as somas (índice, cidade, unidade,
+   regional ou Total; ano; peso) e, nos grupos, cidade por cidade.
+3. **A diferença entre os anos:** os três métodos, cada um com a conta e a
+   linha de código.
+4. **Código** (blocos recolhidos).
+
+- O código **não é copiado à mão**. O JavaScript é o texto das funções que a
+  própria página usa. O Python é lido pelo `calcular.py` das funções que
+  fizeram a conta, **sem comentários nem docstrings**. Mudou o cálculo no app,
+  rode o `calcular.py` e o `montar_html.py`.
+- Um `dados.json` antigo, sem o código, faz o `montar_html.py` parar com aviso.
+- **A página é pública:** o código e o método ficam visíveis pra quem tiver o
+  link.
+
 ## O que entra
 
 - **Os 11 índices do app** (IAG, IQPA, ICA, IFA, IAC, IACOM, IAA, IMC, IMRU,

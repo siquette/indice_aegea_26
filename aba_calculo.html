@@ -1,0 +1,264 @@
+<!--
+  Aba "Como é calculado" do painel. Não abre sozinha: o montar_html.py cola este
+  arquivo dentro da página. Usa os dados e funções que a página já tem (DADOS, IDX,
+  GRUPO, CIDADES, TOTAL, METODOS, limpa, somaCidades, fmt, fmtInt), então a conta
+  mostrada aqui é a MESMA da tabela.
+
+  O código exibido não é copiado à mão, pra nunca ficar diferente do que calcula:
+    - JavaScript: a página mostra o texto das próprias funções que está usando;
+    - Python: o calcular.py lê dos arquivos que fizeram a conta (DADOS.codigo),
+      sem comentários nem docstrings.
+-->
+<style>
+.c-card h2 { font-size: 18px; }
+.c-card p { margin: 0 0 10px; max-width: 76ch; }
+.c-card .filters { margin: 0; }
+.c-card .filters > div { min-width: 0; max-width: 100%; }
+.c-formulas { display: grid; grid-template-columns: minmax(0, 190px) minmax(0, 1fr); gap: 8px 16px; margin: 12px 0 0; }
+.c-formulas dt { color: var(--text-secondary); }
+.c-formulas dd { margin: 0; }
+.c-anos { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin: 8px 0 0; }
+.c-ano { border: 1px solid var(--axis); border-radius: 8px; padding: 12px 14px; font-variant-numeric: tabular-nums; }
+.c-ano h3, .c-metodo h3 { font-size: 14px; font-weight: 600; margin: 0; }
+.c-conta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 10px 0 6px; }
+.c-fracao { text-align: center; }
+.c-fracao > div { padding: 2px 8px 4px; }
+.c-fracao > div + div { border-top: 1px solid var(--text-secondary); padding: 4px 8px 0; }
+.c-fracao b { display: block; font-size: 18px; font-weight: 600; white-space: nowrap; }
+.c-fracao small { color: var(--text-secondary); font-size: 12px; }
+.c-igual { font-size: 18px; white-space: nowrap; }
+.c-res { display: inline-block; background: var(--accent-wash); border-radius: 8px; padding: 2px 12px; font-size: 22px; font-weight: 600; white-space: nowrap; }
+.c-metodo { border: 1px solid var(--axis); border-radius: 8px; padding: 12px 14px; margin: 10px 0 0; font-variant-numeric: tabular-nums; }
+.c-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; }
+.c-linha { font-size: 16px; margin: 8px 0 4px; overflow-wrap: anywhere; }
+.c-card pre { font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.6; background: var(--page);
+  border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.c-card details > summary { cursor: pointer; }
+details.c-card > summary.c-titulo { font-size: 18px; font-weight: 600; }
+.c-peca { border-top: 1px solid var(--grid); padding: 10px 0; }
+.c-peca summary span { color: var(--text-secondary); font-size: 12px; margin-left: 6px; }
+.c-cidades { margin: 12px 0 0; }
+.c-cidades table { font-variant-numeric: tabular-nums; }
+.c-cidades th, .c-cidades td { cursor: default; text-align: right; border-bottom: 1px solid var(--grid); padding: 5px 8px; }
+.c-cidades th:first-child, .c-cidades td:first-child { text-align: left; }
+.c-cidades tbody tr { cursor: default; }
+.c-cidades tfoot td { font-weight: 600; border-top: 2px solid var(--axis); }
+@media (max-width: 520px) { .c-formulas { grid-template-columns: minmax(0, 1fr); gap: 0; } .c-formulas dd { margin: 0 0 10px; } }
+</style>
+
+<div class="card c-card">
+  <h2>Confira a conta</h2>
+  <p>Escolha o que quer conferir. Os blocos abaixo mostram a conta com os mesmos números da tabela do painel.</p>
+  <div class="filters" role="group" aria-label="O que conferir">
+    <div><label for="c-indice">Índice</label><select id="c-indice"></select></div>
+    <div><label for="c-onde">Onde</label><select id="c-onde"></select></div>
+    <div id="c-caixaDe"><label for="c-de">De</label><select id="c-de" style="min-width:90px"></select></div>
+    <div><label for="c-para" id="c-lblPara">Até</label><select id="c-para" style="min-width:90px"></select></div>
+    <div><label id="c-lblPeso">Peso</label>
+      <div class="seg" role="group" aria-labelledby="c-lblPeso">
+        <button id="c-com" aria-pressed="true">Com peso</button><button id="c-sem" aria-pressed="false">Sem peso</button>
+      </div></div>
+  </div>
+</div>
+
+<details class="card c-card" open>
+  <summary class="c-titulo">1 · Fórmulas</summary>
+  <dl class="c-formulas">
+    <dt>Nota de cada pessoa</dt><dd>De 1 a 5, lida pronta do banco (coluna <code>_media</code>). O IAG vem da P46 e o ISDE da P23. No IACOM, quem não teve contato com a comunicação entra com 3. ICCE e ICTE são a média de 3 frases, só em 2026. Quem não tem nota não entra na média.</dd>
+    <dt>Média com peso</dt><dd>soma de (nota × peso) ÷ soma dos pesos</dd>
+    <dt>Média sem peso</dt><dd>soma das notas ÷ número de respostas</dd>
+    <dt>Subtotal e Total</dt><dd>Soma os de cima e os de baixo das cidades e só depois divide. Não é a média das médias.</dd>
+    <dt>Ponto da escala</dt><dd>nota final − nota inicial</dd>
+    <dt>Pontos percentuais</dt><dd>(final − inicial) × 25, porque de 1 a 5 são 4 pontos = 100%</dd>
+    <dt>Variação relativa</dt><dd>(final − inicial) ÷ inicial × 100, contando do zero</dd>
+  </dl>
+</details>
+
+<div class="card c-card">
+  <h2>2 · A nota do índice</h2>
+  <p class="hint" id="c-quem" aria-live="polite"></p>
+  <div class="c-anos" id="c-anos"></div>
+  <details class="c-cidades" id="c-cidades">
+    <summary>Ver cidade por cidade</summary>
+    <p class="hint" style="margin-top:8px">Cada cidade com as duas somas da fração. A última linha é a soma usada na conta.</p>
+    <div class="tablewrap"><table id="c-tabela"></table></div>
+  </details>
+</div>
+
+<div class="card c-card">
+  <h2>3 · A diferença entre os anos</h2>
+  <p class="hint" id="c-notas"></p>
+  <div id="c-metodos"></div>
+  <div id="c-limpa">
+    <p class="hint" style="margin:12px 0 0"><code>limpa</code> tira o resíduo de conta do computador (por exemplo, 0,1 + 0,2 = 0,30000000000000004):</p>
+    <pre id="c-codigoLimpa"></pre>
+  </div>
+</div>
+
+<div class="card c-card">
+  <h2>4 · Código (para quem é técnico)</h2>
+  <p class="hint">Clique para abrir. O Python é lido dos arquivos que calcularam estes números, sem os comentários. O JavaScript é o que esta página está usando.</p>
+  <div id="c-codigo"></div>
+</div>
+
+<script>
+// tudo dentro de uma função pra não colidir com os nomes do script principal da página
+document.addEventListener("DOMContentLoaded", () => {
+  const $ = id => document.getElementById("c-" + id);
+  const est = {indice: "IMC", onde: TOTAL, de: ANOS[ANOS.length - 2], para: ANOS[ANOS.length - 1], peso: "com"};
+
+  const casas = (v, n) => v.toLocaleString("pt-BR", {minimumFractionDigits: n, maximumFractionDigits: n});
+  const sinal4 = v => (Math.abs(v) < 0.00005 ? "0,0000" : (v > 0 ? "+" : "−") + casas(Math.abs(v), 4));
+  function el(tag, classe, texto) {  // sempre textContent: nada de HTML vindo de dado
+    const e = document.createElement(tag);
+    if (classe) e.className = classe;
+    if (texto != null) e.textContent = texto;
+    return e;
+  }
+
+  const cidadesDe = onde => onde === TOTAL ? CIDADES : GRUPO[onde]?.cidades ?? [onde];
+  const registro = ano => IDX[est.indice]?.[est.onde]?.[ano] ?? null;
+  /** As duas somas da fração: da linha pronta (cidade, Total) ou das cidades do grupo somadas. */
+  function somas(onde, ano) {
+    const prontas = IDX[est.indice]?.[onde]?.[ano];
+    const partes = prontas?.sn != null ? [prontas] : cidadesDe(onde).map(c => IDX[est.indice]?.[c]?.[ano]).filter(Boolean);
+    if (!partes.length) return null;
+    const t = partes.reduce((s, x) => ({n: s.n + x.n, sn: s.sn + x.sn, sp: s.sp + x.sp, snp: s.snp + x.snp}), {n: 0, sn: 0, sp: 0, snp: 0});
+    return est.peso === "com" ? {cima: t.snp, baixo: t.sp, n: t.n} : {cima: t.sn, baixo: t.n, n: t.n};
+  }
+  const nomeCima = () => est.peso === "com" ? "soma de (nota × peso)" : "soma das notas";
+  const nomeBaixo = () => est.peso === "com" ? "soma dos pesos" : "número de respostas";
+  const textoBaixo = v => est.peso === "com" ? casas(v, 2) : fmtInt(v);
+
+  function blocoAno(ano) {
+    const caixa = el("div", "c-ano"); caixa.dataset.ano = ano;
+    caixa.append(el("h3", null, ano));
+    const r = registro(ano), s = somas(est.onde, ano);
+    if (!r || !s || r[est.peso] == null) { caixa.append(el("p", "hint", "Sem dado neste ano.")); return caixa; }
+    const media = r[est.peso];
+    const linha = el("div", "c-conta"), fr = el("div", "c-fracao"), a = el("div"), b = el("div");
+    a.append(el("b", null, casas(s.cima, 2)), el("small", null, nomeCima()));
+    b.append(el("b", null, textoBaixo(s.baixo)), el("small", null, nomeBaixo()));
+    fr.append(a, b);
+    // "=" só quando refazer com os números escritos na tela dá as mesmas 4 casas
+    const arred = v => Math.round(v * 100) / 100;
+    // num empate (ex.: 3,71715) a calculadora e o computador podem arredondar pra lados diferentes: aí é "≈"
+    const exato = Math.abs(arred(s.cima) / (est.peso === "com" ? arred(s.baixo) : s.baixo) - media) < 0.00005 - 1e-9;
+    linha.append(fr, el("span", "c-igual", `${exato ? "=" : "≈"} ${casas(media, 4)}`));
+    const fim = el("div"); fim.append(el("span", "hint", "na tabela: "), el("span", "c-res", fmt(media)));
+    caixa.append(linha, fim, el("div", "hint", `${fmtInt(s.n)} respostas${s.n < MIN_N ? " · base pequena (menos de 30)" : ""}`));
+    return caixa;
+  }
+
+  function tabelaCidades(anos) {
+    const cidades = [...cidadesDe(est.onde)].sort((a, b) => a.localeCompare(b, "pt-BR")), t = $("tabela");  // "São" antes de "Sinop"
+    $("cidades").hidden = cidades.length < 2;
+    t.textContent = "";
+    if (cidades.length < 2) return;
+    const cab = t.createTHead().insertRow();
+    for (const titulo of ["Cidade", ...anos.flatMap(a => [`${a}: ${nomeCima()}`, `${a}: ${nomeBaixo()}`])]) cab.append(el("th", null, titulo));
+    const tb = t.createTBody();
+    for (const c of cidades) {
+      const tr = tb.insertRow(); tr.insertCell().textContent = c;
+      for (const a of anos) {
+        const s = somas(c, a);
+        tr.insertCell().textContent = s ? casas(s.cima, 2) : "—";
+        tr.insertCell().textContent = s ? textoBaixo(s.baixo) : "—";
+      }
+    }
+    const tr = t.createTFoot().insertRow(); tr.insertCell().textContent = "Soma";
+    for (const a of anos) {
+      const s = somas(est.onde, a);
+      tr.insertCell().textContent = s ? casas(s.cima, 2) : "—";
+      tr.insertCell().textContent = s ? textoBaixo(s.baixo) : "—";
+    }
+  }
+
+  const CONTAS = {
+    pontos: (a, b) => `${b} − ${a}`,
+    pp: (a, b) => `(${b} − ${a}) × 25`,
+    rel: (a, b) => `(${b} − ${a}) ÷ ${a} × 100`,
+  };
+  const UNIDADE = {pontos: " ponto", pp: " p.p.", rel: "%"};
+  function diferencas() {
+    const alvo = $("metodos"); alvo.textContent = "";
+    const A = est.de && registro(est.de), B = registro(est.para);
+    const tem = A && B && A[est.peso] != null && B[est.peso] != null;
+    $("limpa").hidden = !tem;
+    if (!tem) {
+      $("notas").textContent = !est.de ? `O ${est.indice} só existe em 2026: não há diferença para calcular.`
+        : "Falta dado em um dos dois anos: não há diferença para calcular.";
+      return;
+    }
+    const a = A[est.peso], b = B[est.peso], pequena = A.n < MIN_N || B.n < MIN_N;
+    $("notas").textContent = `Nota inicial: ${casas(a, 4)} (${est.de}) · nota final: ${casas(b, 4)} (${est.para}).`
+      + (pequena ? " * Base pequena: menos de 30 respostas em um dos anos." : "");
+    for (const [k, m] of Object.entries(METODOS)) {
+      const v = m.valor(a, b), na = m.texto(v) + (pequena ? "*" : "");
+      const aMao = m.texto(m.valor(Math.round(a * 100) / 100, Math.round(b * 100) / 100)) + (pequena ? "*" : "");
+      const caixa = el("div", "c-metodo"); caixa.dataset.metodo = k;
+      const topo = el("div", "c-topo"); topo.append(el("h3", null, m.nome), el("span", "c-res", na));
+      caixa.append(topo, el("div", "c-linha", `${CONTAS[k](casas(a, 4), casas(b, 4))} = ${sinal4(v)}${UNIDADE[k]}`), el("div", "hint", m.explica));
+      if (aMao !== na) caixa.append(el("div", "hint aMao", `À mão, com as notas de 2 casas da tabela, daria ${aMao}. O painel usa 4 casas.`));
+      const d = el("details"); d.open = true;
+      d.append(el("summary", "hint", "Código"), el("pre", null, `valor: ${m.valor}`));
+      caixa.append(d); alvo.append(caixa);
+    }
+  }
+
+  function desenha() {
+    const anos = [est.de, est.para].filter(Boolean);
+    const n = cidadesDe(est.onde).length;
+    $("quem").textContent = `${est.indice} · ${DADOS.nomes[est.indice]}. ${nomeDe(est.onde)}${n > 1 ? ` (soma de ${n} cidades)` : ""}. ${est.peso === "com" ? "Com peso" : "Sem peso"}.`;
+    $("anos").replaceChildren(...anos.map(blocoAno));
+    tabelaCidades(anos);
+    diferencas();
+  }
+
+  // ── código ──
+  $("codigoLimpa").textContent = `const limpa = ${limpa};`;
+  const pecas = [...DADOS.codigo,
+    {titulo: "Subtotal: somar cidades", arquivo: "JavaScript desta página", texto: String(somaCidades)},
+    {titulo: "Os três métodos de diferença", arquivo: "JavaScript desta página",
+     texto: [`const limpa = ${limpa};`, ...Object.entries(METODOS).map(([k, m]) => `METODOS.${k}.valor = ${m.valor};`)].join("\n")}];
+  for (const p of pecas) {
+    const d = el("details", "c-peca"), s = el("summary", null, p.titulo);
+    s.append(el("span", null, p.arquivo)); d.append(s, el("pre", null, p.texto)); $("codigo").append(d);
+  }
+
+  // ── controles ──
+  for (const [rotulo, lista] of [["Série 2022 a 2026", DADOS.historicos], ["Só 2026 (medida nova, sem série)", DADOS.so2026]]) {
+    const g = el("optgroup"); g.label = rotulo;
+    for (const ind of lista) g.append(new Option(`${ind} · ${DADOS.nomes[ind]}`, ind));
+    $("indice").add(g);
+  }
+  $("onde").add(new Option(TOTAL, TOTAL));
+  for (const [rotulo, itens] of [["Regional", DADOS.grupos.filter(g => g.nivel === "re").map(g => [g.nome, g.id])],
+      ["Unidade de negócio", DADOS.grupos.filter(g => g.nivel === "un").map(g => [g.nome, g.id])], ["Cidade", CIDADES.map(c => [c, c])]]) {
+    const og = el("optgroup"); og.label = rotulo;
+    for (const [texto, v] of itens) og.append(new Option(texto, v));
+    $("onde").add(og);
+  }
+  function anos() {  // "Até" só oferece anos depois do "De"; índice de um ano só não tem "De"
+    const doIndice = ANOS_DE[est.indice], um = doIndice.length < 2;
+    $("caixaDe").hidden = um; $("lblPara").textContent = um ? "Ano" : "Até";
+    const de = $("de"), para = $("para"); de.length = 0; para.length = 0;
+    if (um) { est.de = null; est.para = doIndice[0]; para.add(new Option(est.para, est.para)); return; }
+    if (!doIndice.slice(0, -1).includes(est.de)) est.de = doIndice[doIndice.length - 2];
+    for (const a of doIndice.slice(0, -1)) de.add(new Option(a, a));
+    const depois = doIndice.filter(a => a > est.de);
+    if (!depois.includes(est.para)) est.para = depois[0];
+    for (const a of depois) para.add(new Option(a, a));
+    de.value = est.de; para.value = est.para;
+  }
+  $("indice").value = est.indice; $("onde").value = est.onde; anos();
+  $("indice").onchange = e => { est.indice = e.target.value; anos(); desenha(); };
+  $("onde").onchange = e => { est.onde = e.target.value; desenha(); };
+  $("de").onchange = e => { est.de = e.target.value; anos(); desenha(); };
+  $("para").onchange = e => { est.para = e.target.value; desenha(); };
+  for (const p of ["com", "sem"]) $(p).onclick = () => {
+    est.peso = p; $("com").setAttribute("aria-pressed", p === "com"); $("sem").setAttribute("aria-pressed", p === "sem"); desenha();
+  };
+  desenha();
+});
+</script>
