@@ -209,7 +209,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function desenha() {
     const anos = [est.de, est.para].filter(Boolean);
     const n = cidadesDe(est.onde).length;
-    $("quem").textContent = `${est.indice} · ${DADOS.nomes[est.indice]}. ${nomeDe(est.onde)}${n > 1 ? ` (soma de ${n} cidades)` : ""}. ${est.peso === "com" ? "Com peso" : "Sem peso"}.`;
+    $("quem").textContent = `${est.indice} · ${DADOS.nomes[est.indice]}. ${nomeDe(est.onde)}${n > 1 ? ` (soma de ${n} cidades)` : ""}. ${est.peso === "com" ? "Com peso" : "Sem peso"}${filtroFrase()}.`;
     $("anos").replaceChildren(...anos.map(blocoAno));
     tabelaCidades(anos);
     diferencas();
@@ -241,6 +241,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function anos() {  // "Até" só oferece anos depois do "De"; índice de um ano só não tem "De"
     const doIndice = ANOS_DE[est.indice], um = doIndice.length < 2;
+    if (!doIndice.length) { est.de = null; est.para = null; $("caixaDe").hidden = true; $("de").length = 0; $("para").length = 0; return; }  // ninguém do filtro respondeu
     $("caixaDe").hidden = um; $("lblPara").textContent = um ? "Ano" : "Até";
     const de = $("de"), para = $("para"); de.length = 0; para.length = 0;
     if (um) { est.de = null; est.para = doIndice[0]; para.add(new Option(est.para, est.para)); return; }
@@ -259,6 +260,12 @@ document.addEventListener("DOMContentLoaded", () => {
   for (const p of ["com", "sem"]) $(p).onclick = () => {
     est.peso = p; $("com").setAttribute("aria-pressed", p === "com"); $("sem").setAttribute("aria-pressed", p === "sem"); desenha();
   };
+  // filtro da P2.1 (fica no topo da página): IDX passa a ter só esse grupo; refaz tudo a partir dele
+  document.addEventListener("filtro-agua", () => {
+    est.indice = indiceComDados(est.indice, DADOS.indices);
+    marcaSemDados($("indice")); $("indice").value = est.indice;
+    anos(); desenha();
+  });
   desenha();
 });
 </script>

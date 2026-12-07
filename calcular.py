@@ -47,6 +47,15 @@ CÓDIGO NA PÁGINA (30/11)
 A aba "Como é calculado" mostra o código da conta. Ele é lido aqui, das
 funções que acabaram de calcular, sem comentários nem docstrings (que têm
 anotações internas). Assim a página nunca mostra um código e usa outro.
+
+FILTRO DA P2.1 (07/12)
+----------------------
+Filtro opcional "Utiliza água encanada do sistema de abastecimento da cidade (P2.1)", coluna
+`UTILIZA_AGUA_ENCANADA` (SIM / NÃO). A página não guarda resposta por resposta, só somas; por isso o
+script roda a MESMA conta 3 vezes (todos, só SIM, só NÃO) e cada linha do dados.json leva o campo
+`filtro`. "todos" é idêntico ao que já estava publicado. O peso de cada pessoa é o da amostra inteira
+(não é recalibrado pro subgrupo). O grupo NÃO é pequeno (558 a 1.378 respostas por ano nas 34 cidades;
+a maioria das combinações cidade x ano tem menos de 30): a página sinaliza base pequena como sempre.
 """
 from __future__ import annotations
 
@@ -76,6 +85,10 @@ from metadata import classify_columns, load_parquet_with_labels  # noqa: E402
 ANOS = ["2022", "2023", "2024", "2025", "2026"]
 INDICES_APP = ["IAG", "IQPA", "ICA", "IFA", "IAC", "IACOM", "IAA", "IMC", "IMRU", "IMRS", "IM"]
 TOTAL = "Total das 34 cidades"
+# Filtro opcional da página: a pergunta "Utiliza água encanada do sistema de abastecimento da cidade (P2.1)".
+# "todos" = sem filtro (os números de sempre). Cada opção vira um conjunto próprio de somas.
+COLUNA_AGUA = "UTILIZA_AGUA_ENCANADA"
+FILTROS_AGUA = {"todos": None, "sim": "SIM", "nao": "NÃO"}
 
 # P23 em texto -> nota (pra montar a média de 2026, que veio vazia)
 P23_NOTA = {"TOTALMENTE INSATISFEITO": 1, "INSATISFEITO": 2, "NEM SATISFEITO / NEM INSATISFEITO": 3,
@@ -127,19 +140,30 @@ def perto(a: float, b: float) -> bool:
 
 def confere_total(linhas: list[dict]) -> int:
     """
-    As cidades somadas têm que reproduzir o Total (n, somas e, portanto, as médias).
+    As cidades somadas têm que reproduzir o Total (n, somas e, portanto, as médias), em cada filtro.
     É a prova de que um subtotal montado na página segue a mesma conta do Total.
+    Também confere o filtro da P2.1: quem disse SIM mais quem disse NÃO não pode passar de "todos"
+    (e dá exatamente "todos" quando ninguém deixou a P2.1 em branco nas 34 cidades).
     """
     t = pd.DataFrame(linhas)
     campos = ["n", "soma_nota", "soma_peso", "soma_nota_peso"]
-    total = t[t.cidade == TOTAL].set_index(["indice", "ano"])[campos].sort_index()
-    junto = t[t.cidade != TOTAL].groupby(["indice", "ano"])[campos].sum().sort_index()
+    chave = ["filtro", "indice", "ano"]
+    total = t[t.cidade == TOTAL].set_index(chave)[campos].sort_index()
+    junto = t[t.cidade != TOTAL].groupby(chave)[campos].sum().sort_index()
     if not total.index.equals(junto.index):
-        raise SystemExit("ERRO: o Total e as cidades não têm os mesmos índices/anos. Nada foi gravado.")
+        raise SystemExit("ERRO: o Total e as cidades não têm os mesmos filtros/índices/anos. Nada foi gravado.")
     ruim = ~np.isclose(total.to_numpy(float), junto.to_numpy(float), rtol=1e-9, atol=1e-9)
     if ruim.any():
         quais = total.index[ruim.any(axis=1)].tolist()[:5]
         raise SystemExit(f"ERRO: cidades somadas não batem com o Total em {quais}. Nada foi gravado.")
+    # SIM + NÃO contra "todos", no Total (quem não tem linha em um filtro conta como zero)
+    por = {f: total.xs(f, level="filtro") for f in FILTROS_AGUA}
+    soma = por["sim"].reindex(por["todos"].index, fill_value=0) + por["nao"].reindex(por["todos"].index, fill_value=0)
+    if (soma.to_numpy(float) > por["todos"].to_numpy(float) * (1 + 1e-9) + 1e-9).any():
+        raise SystemExit("ERRO: SIM + NÃO passa de 'todos' no Total. Nada foi gravado.")
+    sobra = por["todos"]["n"] - soma["n"]
+    print(f"P2.1: SIM + NÃO = todos em {int((sobra == 0).sum())} de {len(sobra)} combinações de índice e ano "
+          f"(diferença = respostas em branco na P2.1; máxima {int(sobra.max())})")
     return len(total)
 
 
@@ -203,7 +227,7 @@ def main() -> None:
 
     linhas: list[dict] = []
 
-    def guarda(ind, nome, uf, por_ano_com, por_ano_sem, somas_com):
+    def guarda(filtro, ind, nome, uf, por_ano_com, por_ano_sem, somas_com):
         for a in ANOS:
             if a not in por_ano_com.index or por_ano_com.loc[a, "n"] == 0:
                 continue
@@ -213,14 +237,16 @@ def main() -> None:
             if not (int(s["n"]) == int(por_ano_com.loc[a, "n"])
                     and perto(s["soma_nota_peso"] / s["soma_peso"], mc)
                     and perto(s["soma_nota"] / s["n"], ms)):
-                raise SystemExit(f"ERRO: somas não batem com o app em {ind} | {nome} | {a}. Nada foi gravado.")
-            linhas.append({"indice": ind, "cidade": nome, "uf": uf, "ano": a, "n": int(por_ano_com.loc[a, "n"]),
+                raise SystemExit(f"ERRO: somas não batem com o app em {filtro} | {ind} | {nome} | {a}. Nada foi gravado.")
+            linhas.append({"filtro": filtro, "indice": ind, "cidade": nome, "uf": uf, "ano": a, "n": int(por_ano_com.loc[a, "n"]),
                            "com_peso": None if pd.isna(mc) else round(float(mc), 4),
                            "sem_peso": None if pd.isna(ms) else round(float(ms), 4),
                            # sem arredondar pra 4 casas: o subtotal é arredondado só no fim, na página
                            **{c: float(f"{s[c]:.12g}") for c in ("soma_nota", "soma_peso", "soma_nota_peso")}})
 
-    def calcula(mascara: pd.Series, nome: str, uf: str) -> None:
+    def calcula(filtro: str, mascara: pd.Series, nome: str, uf: str) -> None:
+        if not mascara.any():  # filtro sem nenhuma entrevista neste recorte
+            return
         sub = d[mascara]
         for ind in INDICES_APP:
             col = imm[ind]
@@ -228,21 +254,31 @@ def main() -> None:
             ts = compute_index_trend(sub, meta, col, "ANO", w_sem[mascara])
             tc.index, ts.index = tc.index.map(str), ts.index.map(str)
             # media_values é a leitura de nota do próprio app (com a regra do IACOM)
-            guarda(ind, nome, uf, tc, ts, somas_por_ano(media_values(sub, col), w_com[mascara], ano[mascara]))
+            guarda(filtro, ind, nome, uf, tc, ts, somas_por_ano(media_values(sub, col), w_com[mascara], ano[mascara]))
         for ind, v in novos.items():
-            guarda(ind, nome, uf, media_por_ano(v[mascara], w_com[mascara], ano[mascara]),
+            guarda(filtro, ind, nome, uf, media_por_ano(v[mascara], w_com[mascara], ano[mascara]),
                    media_por_ano(v[mascara], w_sem[mascara], ano[mascara]),
                    somas_por_ano(v[mascara], w_com[mascara], ano[mascara]))
 
-    calcula(plena & cid.isin(cidades), TOTAL, "")
-    for c in cidades:
-        calcula(plena & (cid == c), nome_de[c], uf_de[c])
+    # Filtro da P2.1: a mesma conta, só com quem respondeu SIM (ou NÃO). O peso de cada pessoa é o de
+    # sempre (o da amostra inteira); o que muda é quem entra na soma.
+    agua = d[COLUNA_AGUA].astype(str)
+    base34 = plena & cid.isin(cidades)
+    print("P2.1 nas 34 cidades:", agua[base34].value_counts().to_dict())
+    for filtro, resposta in FILTROS_AGUA.items():
+        quem = base34 if resposta is None else base34 & (agua == resposta)
+        calcula(filtro, quem, TOTAL, "")
+        for c in cidades:
+            calcula(filtro, quem & (cid == c), nome_de[c], uf_de[c])
 
     # IACOM: quantos entram com nota 3 (não tiveram contato com a comunicação), por ano
     imputado = {}
-    for a in ANOS:
-        m = plena & cid.isin(cidades) & (ano == a)
-        imputado[a] = [int(d.loc[m, "IACOM_media"].isna().sum()), int(m.sum())]
+    for filtro, resposta in FILTROS_AGUA.items():
+        quem = base34 if resposta is None else base34 & (agua == resposta)
+        imputado[filtro] = {}
+        for a in ANOS:
+            m = quem & (ano == a)
+            imputado[filtro][a] = [int(d.loc[m, "IACOM_media"].isna().sum()), int(m.sum())]
 
     n_conf = confere_total(linhas)
     print(f"conferência: {len(linhas)} linhas batem com o app; "
@@ -255,7 +291,7 @@ def main() -> None:
               open(saida, "w", encoding="utf-8"), ensure_ascii=False)
 
     tot = pd.DataFrame(linhas)
-    tot = tot[tot.cidade == TOTAL].pivot(index="indice", columns="ano", values="com_peso")
+    tot = tot[(tot.cidade == TOTAL) & (tot.filtro == "todos")].pivot(index="indice", columns="ano", values="com_peso")
     print(tot.round(2).to_string())
     print("gravado:", saida, "| banco md5", md5)
 
