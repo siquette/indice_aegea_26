@@ -94,6 +94,29 @@ pasta. O endereço terminado em `#calculo` abre direto na aba.
 - **A página é pública:** o código e o método ficam visíveis pra quem tiver o
   link.
 
+## Filtro da P2.1 (opcional)
+
+Botões **Todos / Sim / Não** no alto da página, acima das abas, pra a pergunta
+"Utiliza água encanada do sistema de abastecimento de água da cidade (P2.1)"
+(coluna `UTILIZA_AGUA_ENCANADA`). Valem pras três abas.
+
+- **Como funciona:** a página não guarda resposta por resposta, só somas. Por
+  isso o `calcular.py` roda a mesma conta três vezes (todos, só SIM, só NÃO) e
+  cada linha do `dados.json` tem o campo `filtro`. A página só troca qual das
+  três está lendo. O `dados.json` e o HTML ficam maiores (cerca de 1,3 MB e
+  6,2 MB).
+- **"Todos" é igual ao que já estava publicado** (conferido linha a linha).
+- **Peso:** continua o da amostra inteira, sem recalibrar pro subgrupo.
+- **O grupo NÃO é pequeno:** de 558 a 1.378 entrevistas por ano nas 34 cidades,
+  e a maioria das combinações cidade x ano tem menos de 30 (base pequena,
+  com *). **IAG, IAC, IFA e IQPA não têm nenhuma resposta nesse grupo**: ficam
+  desligados na lista de índices, e o painel avisa.
+- **Conferência no script:** o Total tem que ser a soma das cidades em cada
+  filtro, e SIM + NÃO não pode passar de "todos" (hoje dá exatamente "todos").
+- **CSV:** baixa o filtro ligado, com a coluna `filtro_p2_1`.
+- Um `dados.json` antigo, sem o campo `filtro`, faz o `montar_html.py` parar
+  com aviso.
+
 ## O que entra
 
 - **Os 11 índices do app** (IAG, IQPA, ICA, IFA, IAC, IACOM, IAA, IMC, IMRU,

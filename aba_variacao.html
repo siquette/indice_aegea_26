@@ -282,7 +282,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const frase = $("frase"); frase.textContent = "";
     frase.append(el("b", null, `${est.indice} · ${DADOS.nomes[est.indice]}. ${est.cidade}: `),
       document.createTextNode(`a nota foi de ${fmt(a)} em ${est.de} para ${fmt(b)} em ${est.para}. Ou seja, ${verbo}.`));
-    $("base").textContent = `Respostas: ${fmtInt(A.n)} em ${est.de} e ${fmtInt(B.n)} em ${est.para}. ${est.peso === "com" ? "Com peso." : "Sem peso."}`;
+    $("base").textContent = `Respostas: ${fmtInt(A.n)} em ${est.de} e ${fmtInt(B.n)} em ${est.para}. ${est.peso === "com" ? "Com peso." : "Sem peso."}${estado.agua === "todos" ? "" : ` Filtro P2.1: ${FILTROS[estado.agua]}.`}`;
     if (pequena) { $("pequena").hidden = false; $("pequena").textContent = "Base pequena: um dos anos tem menos de 30 respostas. Poucas pessoas mudam muito a nota, então leia este exemplo com cuidado."; }
 
     const pts = fmtSinal(m.pontos), pp = fmtSinal(m.pp), r0 = sinal1(m.rel0), r1 = sinal1(m.rel1);
@@ -354,6 +354,12 @@ document.addEventListener("DOMContentLoaded", () => {
   for (const p of ["com", "sem"]) $(p).onclick = () => {
     est.peso = p; $("com").setAttribute("aria-pressed", p === "com"); $("sem").setAttribute("aria-pressed", p === "sem"); desenha();
   };
+  // filtro da P2.1 (fica no topo da página): troca os dados que IDX tem, então é só refazer o desenho
+  document.addEventListener("filtro-agua", () => {
+    est.indice = indiceComDados(est.indice, DADOS.historicos);
+    marcaSemDados($("indice")); $("indice").value = est.indice;
+    desenha();
+  });
   desenha();
 });
 </script>
