@@ -260,8 +260,8 @@ document.addEventListener("DOMContentLoaded", () => {
   for (const p of ["com", "sem"]) $(p).onclick = () => {
     est.peso = p; $("com").setAttribute("aria-pressed", p === "com"); $("sem").setAttribute("aria-pressed", p === "sem"); desenha();
   };
-  // filtro da P2.1 (fica no topo da página): IDX passa a ter só esse grupo; refaz tudo a partir dele
-  document.addEventListener("filtro-agua", () => {
+  // filtro por pergunta (fica no topo da página): IDX passa a ter só esse grupo; refaz tudo a partir dele
+  document.addEventListener("filtro-mudou", () => {
     est.indice = indiceComDados(est.indice, DADOS.indices);
     marcaSemDados($("indice")); $("indice").value = est.indice;
     anos(); desenha();

@@ -48,14 +48,16 @@ A aba "Como é calculado" mostra o código da conta. Ele é lido aqui, das
 funções que acabaram de calcular, sem comentários nem docstrings (que têm
 anotações internas). Assim a página nunca mostra um código e usa outro.
 
-FILTRO DA P2.1 (07/12)
-----------------------
-Filtro opcional "Utiliza água encanada do sistema de abastecimento da cidade (P2.1)", coluna
-`UTILIZA_AGUA_ENCANADA` (SIM / NÃO). A página não guarda resposta por resposta, só somas; por isso o
-script roda a MESMA conta 3 vezes (todos, só SIM, só NÃO) e cada linha do dados.json leva o campo
-`filtro`. "todos" é idêntico ao que já estava publicado. O peso de cada pessoa é o da amostra inteira
-(não é recalibrado pro subgrupo). O grupo NÃO é pequeno (558 a 1.378 respostas por ano nas 34 cidades;
-a maioria das combinações cidade x ano tem menos de 30): a página sinaliza base pequena como sempre.
+FILTRO POR PERGUNTA (07/12)
+---------------------------
+Filtro opcional: a página liga UMA pergunta de cada vez e uma resposta dela. As perguntas estão na lista
+`PERGUNTAS_FILTRO` (hoje a P2.1, "utiliza água encanada", e a P13, "falta de água nos últimos 3 meses").
+A página não guarda resposta por resposta, só somas; por isso o script roda a MESMA conta uma vez pra
+"todos" e uma vez pra cada resposta listada, e cada linha do dados.json leva o campo `filtro` (o id da
+resposta: p21_sim, p21_nao, p13_sim, p13_nao). "todos" é idêntico ao que já estava publicado. O peso de
+cada pessoa é o da amostra inteira (não é recalibrado pro subgrupo). Os grupos podem ser pequenos (a P2.1 =
+NÃO tem 558 a 1.378 respostas por ano nas 34 cidades): a página sinaliza base pequena como sempre. A P13 só
+foi perguntada a quem usa água encanada, então fora de quem respondeu SIM na P2.1 ela fica em branco.
 """
 from __future__ import annotations
 
@@ -85,10 +87,29 @@ from metadata import classify_columns, load_parquet_with_labels  # noqa: E402
 ANOS = ["2022", "2023", "2024", "2025", "2026"]
 INDICES_APP = ["IAG", "IQPA", "ICA", "IFA", "IAC", "IACOM", "IAA", "IMC", "IMRU", "IMRS", "IM"]
 TOTAL = "Total das 34 cidades"
-# Filtro opcional da página: a pergunta "Utiliza água encanada do sistema de abastecimento da cidade (P2.1)".
-# "todos" = sem filtro (os números de sempre). Cada opção vira um conjunto próprio de somas.
-COLUNA_AGUA = "UTILIZA_AGUA_ENCANADA"
-FILTROS_AGUA = {"todos": None, "sim": "SIM", "nao": "NÃO"}
+# Filtro opcional da página, por pergunta do questionário. A página liga UMA pergunta de cada vez, e uma
+# resposta dela. "todos" = sem filtro (os números de sempre). Cada resposta vira um conjunto próprio de somas
+# (a página não guarda resposta por resposta, só somas), então o custo cresce com o número de respostas.
+# PRA ACRESCENTAR OUTRA PERGUNTA: uma entrada nova aqui, com a coluna do banco e, em cada resposta, o texto
+# EXATO que está no banco (o script avisa se alguma resposta não achar ninguém).
+PERGUNTAS_FILTRO = [
+    {"id": "p21", "titulo": "Utiliza água encanada do sistema de abastecimento de água da cidade (P2.1)",
+     "coluna": "UTILIZA_AGUA_ENCANADA", "nota": "",
+     "respostas": [
+         {"id": "p21_sim", "rotulo": "Sim", "valor": "SIM", "frase": "só quem usa água encanada (P2.1 = SIM)"},
+         {"id": "p21_nao", "rotulo": "Não", "valor": "NÃO", "frase": "só quem não usa água encanada (P2.1 = NÃO)"},
+     ]},
+    {"id": "p13", "titulo": "Falta de água nos últimos 3 meses (P13)",
+     "coluna": "P13",
+     "nota": "A P13 só foi perguntada a quem usa água encanada (P2.1 = SIM). A diferença entre os grupos mostra "
+             "associação; não prova que a falta de água causou a nota.",
+     "respostas": [
+         {"id": "p13_sim", "rotulo": "Sim, houve falta", "valor": "SIM (houve falta de água)",
+          "frase": "só quem teve falta de água nos últimos 3 meses (P13 = SIM)"},
+         {"id": "p13_nao", "rotulo": "Não houve falta", "valor": "NÃO (não houve falta de água)",
+          "frase": "só quem não teve falta de água nos últimos 3 meses (P13 = NÃO)"},
+     ]},
+]
 
 # P23 em texto -> nota (pra montar a média de 2026, que veio vazia)
 P23_NOTA = {"TOTALMENTE INSATISFEITO": 1, "INSATISFEITO": 2, "NEM SATISFEITO / NEM INSATISFEITO": 3,
@@ -142,8 +163,8 @@ def confere_total(linhas: list[dict]) -> int:
     """
     As cidades somadas têm que reproduzir o Total (n, somas e, portanto, as médias), em cada filtro.
     É a prova de que um subtotal montado na página segue a mesma conta do Total.
-    Também confere o filtro da P2.1: quem disse SIM mais quem disse NÃO não pode passar de "todos"
-    (e dá exatamente "todos" quando ninguém deixou a P2.1 em branco nas 34 cidades).
+    Também confere cada pergunta do filtro: as respostas dela somadas não podem passar de "todos"
+    (dá exatamente "todos" quando a pergunta cobre todo mundo e ninguém deixou em branco).
     """
     t = pd.DataFrame(linhas)
     campos = ["n", "soma_nota", "soma_peso", "soma_nota_peso"]
@@ -156,14 +177,19 @@ def confere_total(linhas: list[dict]) -> int:
     if ruim.any():
         quais = total.index[ruim.any(axis=1)].tolist()[:5]
         raise SystemExit(f"ERRO: cidades somadas não batem com o Total em {quais}. Nada foi gravado.")
-    # SIM + NÃO contra "todos", no Total (quem não tem linha em um filtro conta como zero)
-    por = {f: total.xs(f, level="filtro") for f in FILTROS_AGUA}
-    soma = por["sim"].reindex(por["todos"].index, fill_value=0) + por["nao"].reindex(por["todos"].index, fill_value=0)
-    if (soma.to_numpy(float) > por["todos"].to_numpy(float) * (1 + 1e-9) + 1e-9).any():
-        raise SystemExit("ERRO: SIM + NÃO passa de 'todos' no Total. Nada foi gravado.")
-    sobra = por["todos"]["n"] - soma["n"]
-    print(f"P2.1: SIM + NÃO = todos em {int((sobra == 0).sum())} de {len(sobra)} combinações de índice e ano "
-          f"(diferença = respostas em branco na P2.1; máxima {int(sobra.max())})")
+    # as respostas de cada pergunta contra "todos", no Total (quem não tem linha num filtro conta como zero)
+    presentes = set(total.index.get_level_values("filtro"))
+    por = {f: total.xs(f, level="filtro") for f in presentes}
+    todos = por["todos"]
+    for perg in PERGUNTAS_FILTRO:
+        soma = sum(por[r["id"]].reindex(todos.index, fill_value=0) for r in perg["respostas"] if r["id"] in por)
+        if not isinstance(soma, pd.DataFrame):
+            raise SystemExit(f"ERRO: nenhuma resposta de {perg['id']} achou ninguém. Nada foi gravado.")
+        if (soma.to_numpy(float) > todos.to_numpy(float) * (1 + 1e-9) + 1e-9).any():
+            raise SystemExit(f"ERRO: as respostas de {perg['id']} somam mais que 'todos' no Total. Nada foi gravado.")
+        sobra = todos["n"] - soma["n"]
+        print(f"{perg['id']}: respostas somadas = todos em {int((sobra == 0).sum())} de {len(sobra)} combinações de "
+              f"índice e ano (a diferença são respostas em branco ou fora da lista; máxima {int(sobra.max())})")
     return len(total)
 
 
@@ -260,21 +286,26 @@ def main() -> None:
                    media_por_ano(v[mascara], w_sem[mascara], ano[mascara]),
                    somas_por_ano(v[mascara], w_com[mascara], ano[mascara]))
 
-    # Filtro da P2.1: a mesma conta, só com quem respondeu SIM (ou NÃO). O peso de cada pessoa é o de
+    # Filtro por pergunta: a mesma conta, só com quem deu aquela resposta. O peso de cada pessoa é o de
     # sempre (o da amostra inteira); o que muda é quem entra na soma.
-    agua = d[COLUNA_AGUA].astype(str)
     base34 = plena & cid.isin(cidades)
-    print("P2.1 nas 34 cidades:", agua[base34].value_counts().to_dict())
-    for filtro, resposta in FILTROS_AGUA.items():
-        quem = base34 if resposta is None else base34 & (agua == resposta)
+    nfc = lambda x: unicodedata.normalize("NFC", str(x))
+    grupos = {"todos": base34}
+    for perg in PERGUNTAS_FILTRO:
+        texto = d[perg["coluna"]].map(nfc)
+        print(f"{perg['id']} ({perg['coluna']}) nas 34 cidades:", texto[base34].value_counts().to_dict())
+        for r in perg["respostas"]:
+            grupos[r["id"]] = base34 & (texto == nfc(r["valor"]))
+            if not grupos[r["id"]].any():
+                raise SystemExit(f"ERRO: ninguém respondeu '{r['valor']}' em {perg['coluna']}. Confira o texto exato. Nada foi gravado.")
+    for filtro, quem in grupos.items():
         calcula(filtro, quem, TOTAL, "")
         for c in cidades:
             calcula(filtro, quem & (cid == c), nome_de[c], uf_de[c])
 
     # IACOM: quantos entram com nota 3 (não tiveram contato com a comunicação), por ano
     imputado = {}
-    for filtro, resposta in FILTROS_AGUA.items():
-        quem = base34 if resposta is None else base34 & (agua == resposta)
+    for filtro, quem in grupos.items():
         imputado[filtro] = {}
         for a in ANOS:
             m = quem & (ano == a)
@@ -286,7 +317,7 @@ def main() -> None:
 
     md5 = hashlib.md5(open(args.banco, "rb").read()).hexdigest()
     saida = AQUI / "dados.json"
-    json.dump({"linhas": linhas, "anos": ANOS, "md5": md5, "iacom_imputado": imputado,
+    json.dump({"linhas": linhas, "anos": ANOS, "md5": md5, "iacom_imputado": imputado, "filtros": PERGUNTAS_FILTRO,
                "indices_historicos": INDICES_APP + ["ISDE"], "indices_2026": ["ICCE", "ICTE"], "codigo": codigo_da_conta()},
               open(saida, "w", encoding="utf-8"), ensure_ascii=False)
 
