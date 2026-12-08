@@ -94,26 +94,43 @@ pasta. O endereço terminado em `#calculo` abre direto na aba.
 - **A página é pública:** o código e o método ficam visíveis pra quem tiver o
   link.
 
-## Filtro da P2.1 (opcional)
+## Filtro por pergunta (opcional)
 
-Botões **Todos / Sim / Não** no alto da página, acima das abas, pra a pergunta
-"Utiliza água encanada do sistema de abastecimento de água da cidade (P2.1)"
-(coluna `UTILIZA_AGUA_ENCANADA`). Valem pras três abas.
+No alto da página, acima das abas, um seletor **"Filtro opcional · uma pergunta de
+cada vez"**: escolhe-se uma pergunta do questionário e, aparecendo as respostas
+dela, uma resposta. Vale pras três abas. Hoje são duas perguntas:
 
-- **Como funciona:** a página não guarda resposta por resposta, só somas. Por
-  isso o `calcular.py` roda a mesma conta três vezes (todos, só SIM, só NÃO) e
-  cada linha do `dados.json` tem o campo `filtro`. A página só troca qual das
-  três está lendo. O `dados.json` e o HTML ficam maiores (cerca de 1,3 MB e
-  6,2 MB).
-- **"Todos" é igual ao que já estava publicado** (conferido linha a linha).
+- **P2.1**, "Utiliza água encanada do sistema de abastecimento de água da
+  cidade" (coluna `UTILIZA_AGUA_ENCANADA`): Sim / Não.
+- **P13**, "Falta de água nos últimos 3 meses" (coluna `P13`): Sim, houve falta /
+  Não houve falta. ("NÃO SABE" fica de fora: tem pouca resposta.)
+
+Escolher a pergunta liga a primeira resposta dela; "Nenhum" volta pra todas as
+respostas. Só uma pergunta fica ativa por vez (não dá pra cruzar duas).
+
+- **Como funciona:** a página não guarda resposta por resposta, só somas. O
+  `calcular.py` roda a mesma conta uma vez pra "todos" e uma vez pra cada resposta
+  da lista `PERGUNTAS_FILTRO`; cada linha do `dados.json` tem o campo `filtro`
+  (`todos`, `p21_sim`, `p21_nao`, `p13_sim`, `p13_nao`). A página só troca qual
+  conjunto está lendo. O custo cresce com o número de respostas listadas
+  (`dados.json` ~2,2 MB e HTML ~7,2 MB com as duas perguntas).
+- **Pra acrescentar outra pergunta:** uma entrada nova em `PERGUNTAS_FILTRO`
+  (no `calcular.py`) com a coluna do banco e, em cada resposta, o texto exato que
+  está no banco. O script para com aviso se alguma resposta não achar ninguém.
+  Depois é rodar `calcular.py` e `montar_html.py`; a página não muda.
+- **"Todos" é igual ao que já estava publicado**, e a P2.1 também (conferido
+  linha a linha).
 - **Peso:** continua o da amostra inteira, sem recalibrar pro subgrupo.
-- **O grupo NÃO é pequeno:** de 558 a 1.378 entrevistas por ano nas 34 cidades,
-  e a maioria das combinações cidade x ano tem menos de 30 (base pequena,
-  com *). **IAG, IAC, IFA e IQPA não têm nenhuma resposta nesse grupo**: ficam
-  desligados na lista de índices, e o painel avisa.
+- **Grupos pequenos:** P2.1 = NÃO tem de 558 a 1.378 entrevistas por ano nas 34
+  cidades; P13 = SIM, 32 das 170 combinações cidade x ano têm menos de 30
+  (marcadas com *). **IAG, IAC, IFA e IQPA não têm nenhuma resposta em P2.1 =
+  NÃO**: ficam desligados na lista e o painel avisa. A P13 só foi perguntada a
+  quem respondeu SIM na P2.1.
+- **Leitura:** comparar grupos mostra diferença, não prova causa (a página avisa
+  na P13).
 - **Conferência no script:** o Total tem que ser a soma das cidades em cada
-  filtro, e SIM + NÃO não pode passar de "todos" (hoje dá exatamente "todos").
-- **CSV:** baixa o filtro ligado, com a coluna `filtro_p2_1`.
+  filtro, e as respostas de cada pergunta somadas não podem passar de "todos".
+- **CSV:** baixa o filtro ligado, com a coluna `filtro`.
 - Um `dados.json` antigo, sem o campo `filtro`, faz o `montar_html.py` parar
   com aviso.
 

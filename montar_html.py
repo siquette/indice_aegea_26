@@ -35,10 +35,12 @@ A aba "Como é calculado" (30/11), pra quem quer conferir a conta, fica em
 `aba_calculo.html`, na mesma pasta. Ela mostra a fração da média, os três
 métodos de diferença e o código usado.
 
-Filtro da P2.1 (07/12): botões Todos / Sim / Não, no alto da página, valem
-pras três abas. O `calcular.py` grava as somas das três versões (campo
-`filtro` de cada linha) e a página só troca qual delas está lendo, sem
-recalcular resposta por resposta. O CSV baixado é o do filtro ligado.
+Filtro por pergunta (07/12): no alto da página, valem pras três abas. Escolhe-se UMA
+pergunta (a lista vem do `dados.json`, campo `filtros`, que o `calcular.py` monta a
+partir de `PERGUNTAS_FILTRO`) e uma resposta dela. O `calcular.py` grava as somas de
+cada resposta (campo `filtro` de cada linha) e a página só troca qual conjunto está
+lendo, sem recalcular resposta por resposta. O CSV baixado é o do filtro ligado.
+Pergunta nova = uma entrada nova no `calcular.py`; esta página não precisa mudar.
 """
 import csv
 import json
@@ -142,8 +144,8 @@ if any(c not in j["linhas"][0] for c in SOMAS):
     raise SystemExit("dados.json sem as somas dos subtotais: rode o calcular.py novo antes.")
 if "codigo" not in j:
     raise SystemExit("dados.json sem o código da aba 'Como é calculado': rode o calcular.py novo antes.")
-if "filtro" not in j["linhas"][0]:
-    raise SystemExit("dados.json sem o filtro da P2.1 (campo 'filtro' nas linhas): rode o calcular.py novo antes.")
+if "filtro" not in j["linhas"][0] or "filtros" not in j:
+    raise SystemExit("dados.json sem o filtro por pergunta (campo 'filtro' nas linhas e 'filtros'): rode o calcular.py novo antes.")
 
 for l in j["linhas"]:
     l["uf"] = uf_bonita(l["uf"])
@@ -158,7 +160,7 @@ grupos, grupos_fora = montar_grupos(AQUI / "cidades_unidades.csv", unidades, cid
 
 dados = {"grupos": grupos, "gruposFora": grupos_fora, "linhas": j["linhas"], "historicos": j["indices_historicos"], "so2026": j["indices_2026"],
          "indices": j["indices_historicos"] + j["indices_2026"], "anos": j["anos"], "nomes": NOMES,
-         "md5": j["md5"], "iacomImputado": j["iacom_imputado"], "codigo": j["codigo"],
+         "md5": j["md5"], "iacomImputado": j["iacom_imputado"], "filtros": j["filtros"], "codigo": j["codigo"],
          "geo": {c: unidades[chave_cidade(c)] for c in cidades_painel}, "geradoEm": f"{date.today():%d/%m/%Y}"}
 
 HTML = r"""<!DOCTYPE html>
@@ -218,10 +220,10 @@ button:focus-visible, select:focus-visible, th:focus-visible, tr:focus-visible {
 .chip button { border: 0; padding: 0 6px; background: transparent; color: var(--text-secondary); }
 .hint { color: var(--text-secondary); font-size: 12px; }
 .warn { color: var(--text-primary); font-size: 12px; min-height: 18px; }
-.filtro-agua { margin: 4px 0 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.filtro-agua label { font-size: 12px; color: var(--text-secondary); }
-.filtro-agua .warn { flex-basis: 100%; min-height: 0; padding: 6px 10px; background: var(--accent-wash); border-radius: 6px; }
-.filtro-agua .warn[hidden] { display: none; }
+.filtro-pergunta { margin: 4px 0 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.filtro-pergunta label { font-size: 12px; color: var(--text-secondary); }
+.filtro-pergunta .warn { flex-basis: 100%; min-height: 0; padding: 6px 10px; background: var(--accent-wash); border-radius: 6px; }
+.filtro-pergunta .warn[hidden], .filtro-pergunta .seg[hidden] { display: none; }
 #grafico { width: 100%; height: 440px; }
 .tablewrap { overflow-x: auto; }
 table { border-collapse: separate; border-spacing: 2px; width: 100%; font-variant-numeric: tabular-nums; }
@@ -278,12 +280,11 @@ table.larga th, table.larga td { padding-left: 3px; padding-right: 3px; }  /* "�
   <h1>Índices da operação PLENA, 2022 a 2026</h1>
   <p class="sub">Média de cada índice (escala de 1 a 5) nas 34 cidades da PLENA que têm entrevistas nos cinco anos. Diferença entre os anos: verde subiu, laranja caiu. Acima das tabelas dá pra escolher como ver essa diferença.</p>
 
-  <div class="filtro-agua" role="group" aria-labelledby="lblAgua">
-    <label id="lblAgua">Filtro opcional · Utiliza água encanada do sistema de abastecimento de água da cidade (P2.1)</label>
-    <div class="seg">
-      <button data-agua="todos" aria-pressed="true">Todos</button><button data-agua="sim" aria-pressed="false">Sim</button><button data-agua="nao" aria-pressed="false">Não</button>
-    </div>
-    <div class="warn" id="avisoAgua" role="status" hidden></div>
+  <div class="filtro-pergunta" role="group" aria-labelledby="lblPergunta">
+    <label id="lblPergunta" for="selPergunta">Filtro opcional · uma pergunta de cada vez</label>
+    <select id="selPergunta"><option value="">Nenhum (todas as respostas)</option></select>
+    <div class="seg" id="segResposta" role="group" aria-label="Resposta da pergunta" hidden></div>
+    <div class="warn" id="avisoFiltro" role="status" hidden></div>
   </div>
 
   <div class="abas" role="tablist" aria-label="Partes do painel">
@@ -403,7 +404,7 @@ const METODOS = {
 };
 const metodo = () => METODOS[estado.dif];
 
-// filtro da P2.1 -> índice -> cidade -> ano -> {com, sem, n}. Cada filtro tem as suas próprias somas
+// filtro (id da resposta, ou "todos") -> índice -> cidade -> ano -> {com, sem, n}. Cada filtro tem as suas próprias somas
 // (a página não guarda resposta por resposta); IDX é o filtro que está ligado e é daí que tudo lê.
 const POR_FILTRO = {};
 const UF = {};
@@ -443,7 +444,7 @@ function somaGrupo(chave, cidades) {
     IDX[ind][chave] = porAno;
   }
 }
-/** Liga um filtro da P2.1: troca o que está em IDX (no mesmo objeto, pra todas as abas) e refaz os subtotais. */
+/** Liga um filtro: troca o que está em IDX (no mesmo objeto, pra todas as abas) e refaz os subtotais. */
 function carrega(filtro) {
   for (const ind of DADOS.indices) {
     IDX[ind] = {...(POR_FILTRO[filtro][ind] ?? {})};  // cópia: os subtotais entram nela, não no dado original
@@ -457,7 +458,7 @@ const plural = n => n === 1 ? "cidade" : "cidades";
 const contagem = g => g.cidades.length < g.naLista ? `${g.cidades.length} de ${g.naLista} cidades` : `${g.cidades.length} ${plural(g.cidades.length)}`;
 const NIVEL_TITULO = {un: "Unidade de negócio", re: "Regional"};
 
-const estado = {indice: "IAG", peso: "com", agua: "todos", dif: "pontos", nivel: "cidade", geo: "uf", ordem: {col: "geo", dir: 1}, ordemGrupo: null, cidade2: TOTAL,
+const estado = {indice: "IAG", peso: "com", filtro: "todos", dif: "pontos", nivel: "cidade", geo: "uf", ordem: {col: "geo", dir: 1}, ordemGrupo: null, cidade2: TOTAL,
   destaques: {cidade: [null, null, null], un: [null, null, null], re: [null, null, null]},  // quem tem cor no gráfico
   marcados: {un: new Set(), re: new Set()}};
 const emGrupo = () => estado.nivel !== "cidade";
@@ -520,9 +521,10 @@ function pintaEscala(el, lo, hi) {
   el.append(t1, bar, t2, nota, sv, tv, sl, tl);
 }
 
-// ── filtro da P2.1 (opcional)
-const FILTROS = {todos: "", sim: "só quem usa água encanada (P2.1 = SIM)", nao: "só quem não usa água encanada (P2.1 = NÃO)"};
-const filtroFrase = (sep = " · ") => estado.agua === "todos" ? "" : sep + FILTROS[estado.agua];
+// ── filtro por pergunta (opcional): uma pergunta de cada vez, e uma resposta dela
+const FILTRO_FRASE = {todos: ""}, PERGUNTA_DE = {};
+for (const p of DADOS.filtros) for (const r of p.respostas) { FILTRO_FRASE[r.id] = r.frase; PERGUNTA_DE[r.id] = p; }
+const filtroFrase = (sep = " · ") => estado.filtro === "todos" ? "" : sep + FILTRO_FRASE[estado.filtro];
 const temDados = ind => ANOS_DE[ind].length > 0;
 /** O índice pedido, ou o primeiro da lista que tenha resposta neste filtro. */
 const indiceComDados = (ind, lista) => temDados(ind) ? ind : (lista.find(temDados) ?? ind);
@@ -545,30 +547,47 @@ for (const [rotulo, lista] of [["Série 2022 a 2026", DADOS.historicos], ["Só 2
 }
 selIndice.value = estado.indice;
 selIndice.onchange = () => { estado.indice = selIndice.value; tudo(); };
-const botoesAgua = [...document.querySelectorAll("[data-agua]")];
-function avisoAgua(trocouDe) {
-  const aviso = document.getElementById("avisoAgua"), f = estado.agua;
+const selPergunta = document.getElementById("selPergunta"), segResposta = document.getElementById("segResposta");
+for (const p of DADOS.filtros) selPergunta.add(new Option(p.titulo, p.id));
+function avisoFiltro(trocouDe) {
+  const aviso = document.getElementById("avisoFiltro"), f = estado.filtro;
   aviso.hidden = f === "todos";
   if (f === "todos") { aviso.textContent = ""; return; }
-  const ns = ANOS.map(a => IDX.IM?.[TOTAL]?.[a]?.n).filter(x => x != null);
+  const ref = temDados("IM") ? "IM" : DADOS.indices.find(temDados), anos = ANOS_DE[ref] ?? [];
+  const ns = ANOS.map(a => IDX[ref]?.[TOTAL]?.[a]?.n).filter(x => x != null);
+  let pequenas = 0, vazias = 0;
+  for (const c of CIDADES) for (const a of anos) { const x = IDX[ref][c]?.[a]; if (!x) vazias++; else if (x.n < MIN_N) pequenas++; }
   const sem = SEM_DADOS_DE();
-  let t = `Filtro ligado: ${FILTROS[f]}. O peso de cada pessoa é o de sempre. Total das 34 cidades: de ${fmtInt(Math.min(...ns))} a ${fmtInt(Math.max(...ns))} entrevistas por ano.`;
-  if (f === "nao") t += " A base é pequena: na maioria das cidades há menos de 30 respostas por ano, então muitas células ficam vazias ou com *.";
+  let t = `Filtro ligado: ${FILTRO_FRASE[f]}. O peso de cada pessoa é o de sempre.`;
+  if (ns.length) t += ` Total das 34 cidades: de ${fmtInt(Math.min(...ns))} a ${fmtInt(Math.max(...ns))} entrevistas por ano.`;
+  if (pequenas || vazias) t += ` Contando pelo ${ref}, de ${CIDADES.length * anos.length} combinações de cidade e ano, ${pequenas} têm menos de ${MIN_N} respostas (marcadas com *) e ${vazias} não têm nenhuma.`;
   if (sem.length) t += ` Sem nenhuma resposta neste grupo: ${sem.join(", ")} (ficam desligados na lista).`;
+  if (PERGUNTA_DE[f].nota) t += " " + PERGUNTA_DE[f].nota;
   if (trocouDe) t += ` No Painel, ao ligar o filtro, o ${trocouDe} (sem respostas neste grupo) foi trocado por ${estado.indice}.`;
   aviso.textContent = t;
 }
-function setAgua(f) {
-  estado.agua = f; carrega(f);
-  for (const b of botoesAgua) b.setAttribute("aria-pressed", b.dataset.agua === f);
+function montaRespostas(perg) {
+  segResposta.textContent = ""; segResposta.hidden = !perg;
+  for (const r of perg?.respostas ?? []) {
+    const bt = document.createElement("button"); bt.dataset.filtro = r.id; bt.textContent = r.rotulo; bt.setAttribute("aria-pressed", "false");
+    bt.onclick = () => setFiltro(r.id); segResposta.append(bt);
+  }
+}
+function setFiltro(f) {
+  estado.filtro = f; carrega(f);
+  const perg = PERGUNTA_DE[f] ?? null;
+  if (selPergunta.value !== (perg?.id ?? "")) selPergunta.value = perg?.id ?? "";
+  if (segResposta.dataset.pergunta !== (perg?.id ?? "")) { montaRespostas(perg); segResposta.dataset.pergunta = perg?.id ?? ""; }
+  for (const bt of segResposta.querySelectorAll("button")) bt.setAttribute("aria-pressed", bt.dataset.filtro === f);
   const antes = estado.indice;
   estado.indice = indiceComDados(estado.indice, DADOS.indices);
   marcaSemDados(selIndice); selIndice.value = estado.indice;
-  avisoAgua(estado.indice !== antes ? antes : null);
+  avisoFiltro(estado.indice !== antes ? antes : null);
   tudo();
-  document.dispatchEvent(new CustomEvent("filtro-agua"));  // as outras abas se redesenham
+  document.dispatchEvent(new CustomEvent("filtro-mudou"));  // as outras abas se redesenham
 }
-for (const b of botoesAgua) b.onclick = () => setAgua(b.dataset.agua);
+// escolher a pergunta liga a primeira resposta dela; "Nenhum" volta pra todas as respostas
+selPergunta.onchange = () => setFiltro(DADOS.filtros.find(p => p.id === selPergunta.value)?.respostas[0].id ?? "todos");
 const btnCom = document.getElementById("btnCom"), btnSem = document.getElementById("btnSem");
 function setPeso(p) { estado.peso = p; btnCom.setAttribute("aria-pressed", p === "com"); btnSem.setAttribute("aria-pressed", p === "sem"); tudo(); }
 btnCom.onclick = () => setPeso("com"); btnSem.onclick = () => setPeso("sem");
@@ -869,25 +888,25 @@ function csvSubtotais(num) {
   const j = juntas();
   const quem = [[TOTAL, "Total", CIDADES], ...(j.mostra ? [[JUNTAS, "Marcadas juntas", j.cidades]] : []),
                 ...marcadas().map(g => [g.id, NIVEL_TITULO[g.nivel], g.cidades])];
-  const linhas = [["filtro_p2_1", "indice", "nome_indice", "recorte", "nome", "n_cidades", "cidades", "ano", "media_com_peso", "media_sem_peso", "n", "base_pequena"].join(";")];
+  const linhas = [["filtro", "indice", "nome_indice", "recorte", "nome", "n_cidades", "cidades", "ano", "media_com_peso", "media_sem_peso", "n", "base_pequena"].join(";")];
   for (const ind of DADOS.indices) for (const [id, recorte, cidades] of quem) for (const ano of ANOS_DE[ind]) {
     const c = IDX[ind][id]?.[ano]; if (!c) continue;
-    linhas.push([estado.agua, ind, DADOS.nomes[ind], recorte, nomeDe(id), cidades.length, cidades.join(", "), ano, num(c.com), num(c.sem), c.n, c.n < MIN_N ? "sim" : "nao"].map(aspas).join(";"));
+    linhas.push([estado.filtro, ind, DADOS.nomes[ind], recorte, nomeDe(id), cidades.length, cidades.join(", "), ano, num(c.com), num(c.sem), c.n, c.n < MIN_N ? "sim" : "nao"].map(aspas).join(";"));
   }
-  baixa(linhas, `indices_plena_subtotais${estado.agua === "todos" ? "" : "_p2_1_" + estado.agua}.csv`);
+  baixa(linhas, `indices_plena_subtotais${estado.filtro === "todos" ? "" : "_filtro_" + estado.filtro}.csv`);
 }
 document.getElementById("btnCsv").onclick = () => {
   const num = v => v == null ? "" : String(v).replace(".", ",");
   if (emGrupo()) return csvSubtotais(num);
-  const linhas = [["filtro_p2_1", "indice", "nome_indice", "cidade", "uf", "unidade_negocio", "regional", "ano", "media_com_peso", "media_sem_peso", "n", "base_pequena"].join(";")];
-  for (const l of DADOS.linhas) if (l.filtro === estado.agua) linhas.push([l.filtro, l.indice, DADOS.nomes[l.indice], l.cidade, l.uf, DADOS.geo[l.cidade]?.un ?? "", DADOS.geo[l.cidade]?.regional ?? "", l.ano, num(l.com_peso), num(l.sem_peso), l.n, l.n < MIN_N ? "sim" : "nao"].map(x => `"${String(x).replace(/"/g, '""')}"`).join(";"));
-  baixa(linhas, `indices_plena_34_cidades${estado.agua === "todos" ? "" : "_p2_1_" + estado.agua}.csv`);
+  const linhas = [["filtro", "indice", "nome_indice", "cidade", "uf", "unidade_negocio", "regional", "ano", "media_com_peso", "media_sem_peso", "n", "base_pequena"].join(";")];
+  for (const l of DADOS.linhas) if (l.filtro === estado.filtro) linhas.push([l.filtro, l.indice, DADOS.nomes[l.indice], l.cidade, l.uf, DADOS.geo[l.cidade]?.un ?? "", DADOS.geo[l.cidade]?.regional ?? "", l.ano, num(l.com_peso), num(l.sem_peso), l.n, l.n < MIN_N ? "sim" : "nao"].map(x => `"${String(x).replace(/"/g, '""')}"`).join(";"));
+  baixa(linhas, `indices_plena_34_cidades${estado.filtro === "todos" ? "" : "_filtro_" + estado.filtro}.csv`);
 };
 
 // ── notas
-const pctImp = a => { const [imp, tot] = DADOS.iacomImputado[estado.agua][a]; return tot ? Math.round(100 * imp / tot) + "%" : "–"; };
+const pctImp = a => { const [imp, tot] = DADOS.iacomImputado[estado.filtro][a]; return tot ? Math.round(100 * imp / tot) + "%" : "–"; };
 const notas = () => [
-  ["Filtro da P2.1 (opcional): ", "a pergunta “Utiliza água encanada do sistema de abastecimento de água da cidade (P2.1)” tem resposta SIM ou NÃO. Com o filtro ligado, a conta é a mesma, só com quem respondeu aquilo; o peso de cada pessoa continua sendo o da amostra inteira (não é recalculado pro grupo). O grupo NÃO é pequeno (de 558 a 1.378 entrevistas por ano nas 34 cidades), e IAG, IAC, IFA e IQPA não têm nenhuma resposta nele. Ao trocar o filtro, o gráfico, as tabelas, os subtotais, o CSV e as outras abas passam a usar só esse grupo."],
+  ["Filtro por pergunta (opcional): ", `escolha uma pergunta do questionário (${DADOS.filtros.map(p => p.titulo).join("; ")}) e uma resposta dela; vale uma pergunta de cada vez. A conta é a mesma, só com quem deu aquela resposta; o peso de cada pessoa continua sendo o da amostra inteira (não é recalculado pro grupo). Os grupos podem ser pequenos, e há perguntas feitas só a parte dos entrevistados (a P13 só a quem usa água encanada), então algum índice ou cidade pode ficar sem resposta no grupo; nesse caso o painel avisa. Comparar grupos mostra diferença, não causa. Ao trocar o filtro, o gráfico, as tabelas, os subtotais, o CSV e as outras abas passam a usar só esse grupo.`],
   ["O que entra: ", "operação PLENA, 34 cidades com entrevistas nos cinco anos (2022 a 2026). Os nomes das cidades foram comparados sem acento e sem diferença de maiúscula, porque o banco escreve, por exemplo, “Rio De Janeiro” em 2023–2024 e “Rio de Janeiro” nos outros anos."],
   ["Cálculo: ", "a mesma função da aba Índices do app (compute_index_trend), no banco df_completo_2026.parquet (md5 " + DADOS.md5 + "). O IAG é a média da P46; os outros usam a coluna de média do próprio índice. ISDE, ICCE e ICTE não estão no app: usam a mesma conta (média ponderada pelo PESO de quem respondeu)."],
   ["Com peso e sem peso: ", "dentro de cada cidade e ano, todas as entrevistas têm o mesmo PESO, então o valor de cada cidade é igual com e sem peso. O botão só muda os números que juntam mais de uma cidade (o Total e os subtotais), porque misturam cidades com pesos diferentes."],
